@@ -8,7 +8,7 @@
 
 > `const` **default**: `object`
 
-Defined in: [DialogHelper.ts:16](https://github.com/nojaja/memopad-new-tab/blob/4d00dd2bbc89229f9fe970f7b44cf0004aae008e/src/js/DialogHelper.ts#L16)
+Defined in: [DialogHelper.ts:16](https://github.com/nojaja/memopad-new-tab/blob/9c47e03dc4c86dc70f393b8f39dc9eb2a46695fb/src/js/DialogHelper.ts#L16)
 
 処理名: ダイアログヘルパー
 処理概要: Vue コンポーネントとしてダイアログを動的にマウント・管理するユーティリティ

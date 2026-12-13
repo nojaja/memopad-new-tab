@@ -6,7 +6,7 @@
 
 # Interface: ChromeLocalStorage
 
-Defined in: [storage/ChromeLocalStorage.ts:31](https://github.com/nojaja/memopad-new-tab/blob/4d00dd2bbc89229f9fe970f7b44cf0004aae008e/src/js/storage/ChromeLocalStorage.ts#L31)
+Defined in: [storage/ChromeLocalStorage.ts:31](https://github.com/nojaja/memopad-new-tab/blob/9c47e03dc4c86dc70f393b8f39dc9eb2a46695fb/src/js/storage/ChromeLocalStorage.ts#L31)
 
 Chrome Storage Local の非同期ラッパー
 
@@ -16,7 +16,7 @@ Chrome Storage Local の非同期ラッパー
 
 > **get**\<`T`\>(`key`): `Promise`\<`T`\>
 
-Defined in: [storage/ChromeLocalStorage.ts:32](https://github.com/nojaja/memopad-new-tab/blob/4d00dd2bbc89229f9fe970f7b44cf0004aae008e/src/js/storage/ChromeLocalStorage.ts#L32)
+Defined in: [storage/ChromeLocalStorage.ts:32](https://github.com/nojaja/memopad-new-tab/blob/9c47e03dc4c86dc70f393b8f39dc9eb2a46695fb/src/js/storage/ChromeLocalStorage.ts#L32)
 
 #### Type Parameters
 
@@ -40,7 +40,7 @@ Defined in: [storage/ChromeLocalStorage.ts:32](https://github.com/nojaja/memopad
 
 > **getAll**(): `Promise`\<[`StorageRecord`](../type-aliases/StorageRecord.md)\>
 
-Defined in: [storage/ChromeLocalStorage.ts:33](https://github.com/nojaja/memopad-new-tab/blob/4d00dd2bbc89229f9fe970f7b44cf0004aae008e/src/js/storage/ChromeLocalStorage.ts#L33)
+Defined in: [storage/ChromeLocalStorage.ts:33](https://github.com/nojaja/memopad-new-tab/blob/9c47e03dc4c86dc70f393b8f39dc9eb2a46695fb/src/js/storage/ChromeLocalStorage.ts#L33)
 
 #### Returns
 
@@ -52,7 +52,7 @@ Defined in: [storage/ChromeLocalStorage.ts:33](https://github.com/nojaja/memopad
 
 > **onChanged**(`listener`): () => `void`
 
-Defined in: [storage/ChromeLocalStorage.ts:36](https://github.com/nojaja/memopad-new-tab/blob/4d00dd2bbc89229f9fe970f7b44cf0004aae008e/src/js/storage/ChromeLocalStorage.ts#L36)
+Defined in: [storage/ChromeLocalStorage.ts:36](https://github.com/nojaja/memopad-new-tab/blob/9c47e03dc4c86dc70f393b8f39dc9eb2a46695fb/src/js/storage/ChromeLocalStorage.ts#L36)
 
 #### Parameters
 
@@ -70,7 +70,7 @@ Defined in: [storage/ChromeLocalStorage.ts:36](https://github.com/nojaja/memopad
 
 > **remove**(`keys`): `Promise`\<`void`\>
 
-Defined in: [storage/ChromeLocalStorage.ts:35](https://github.com/nojaja/memopad-new-tab/blob/4d00dd2bbc89229f9fe970f7b44cf0004aae008e/src/js/storage/ChromeLocalStorage.ts#L35)
+Defined in: [storage/ChromeLocalStorage.ts:35](https://github.com/nojaja/memopad-new-tab/blob/9c47e03dc4c86dc70f393b8f39dc9eb2a46695fb/src/js/storage/ChromeLocalStorage.ts#L35)
 
 #### Parameters
 
@@ -88,7 +88,7 @@ Defined in: [storage/ChromeLocalStorage.ts:35](https://github.com/nojaja/memopad
 
 > **set**(`items`): `Promise`\<`void`\>
 
-Defined in: [storage/ChromeLocalStorage.ts:34](https://github.com/nojaja/memopad-new-tab/blob/4d00dd2bbc89229f9fe970f7b44cf0004aae008e/src/js/storage/ChromeLocalStorage.ts#L34)
+Defined in: [storage/ChromeLocalStorage.ts:34](https://github.com/nojaja/memopad-new-tab/blob/9c47e03dc4c86dc70f393b8f39dc9eb2a46695fb/src/js/storage/ChromeLocalStorage.ts#L34)
 
 #### Parameters
 

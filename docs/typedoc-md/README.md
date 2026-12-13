@@ -9,6 +9,7 @@
 - [Debug](Debug/README.md)
 - [DialogHelper](DialogHelper/README.md)
 - [editorCompletions](editorCompletions/README.md)
+- [editorFolding](editorFolding/README.md)
 - [lang](lang/README.md)
 - [main](main/README.md)
 - [storage/ChromeLocalStorage](storage/ChromeLocalStorage/README.md)
