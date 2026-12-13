@@ -150,4 +150,24 @@ describe('NoteList.vue メソッドテスト', () => {
     expect(preventDefault).not.toHaveBeenCalled()
     expect(onSelectMock).not.toHaveBeenCalled()
   })
+
+  test('noteListItem-search 右側の削除ボタンで検索ワードをクリアできる', async () => {
+    const filterStore = createStore({
+      state: { itemList: { filter: '検索語' } },
+      getters: {
+        itemList: (state) => state.itemList
+      }
+    })
+    const wrapper = shallowMount(NoteList, {
+      global: { plugins: [filterStore], stubs: { ...getStubs(), UniconIcon: true } },
+      props: { items: [] }
+    })
+
+    const clearButton = wrapper.find('.noteListItem-search .search-clear-button')
+    expect(clearButton.exists()).toBe(true)
+    expect(filterStore.state.itemList.filter).toBe('検索語')
+
+    await clearButton.trigger('click')
+    expect(filterStore.state.itemList.filter).toBe('')
+  })
 })

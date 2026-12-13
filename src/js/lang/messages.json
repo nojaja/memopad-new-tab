@@ -4,6 +4,12 @@
       "welcome" : "Welcome to Your Vue.js App",
       "Delete" : "Can I delete it?",
       "projectLoadFailed" : "The selected note could not be loaded. Your current note remains open.",
+      "noteMeta" : {
+        "tags" : "Tags",
+        "addTagPlaceholder" : "Add tag...",
+        "summary" : "Summary",
+        "summaryPlaceholder" : "Enter summary..."
+      },
       "SettingPage" : {
         "title" : {
           "settings" : "Settings",
@@ -84,6 +90,12 @@
       "welcome" : "Vue.jsアプリケーションへようこそ",
       "Delete" : "削除してよいですか？",
       "projectLoadFailed" : "選択したノートを読み込めませんでした。現在のノートは開いたままです。",
+      "noteMeta" : {
+        "tags" : "タグ",
+        "addTagPlaceholder" : "タグを追加...",
+        "summary" : "要約",
+        "summaryPlaceholder" : "要約を入力..."
+      },
       "SettingPage" : {
         "title" : {
           "settings" : "設定",

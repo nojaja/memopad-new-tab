@@ -7,6 +7,66 @@
         @input="updateTitle"
       >
     </div>
+    <div class="noteMetaSection">
+      <div class="tagSection">
+        <span class="meta-label">{{ tagsLabel }}</span>
+        <div class="tag-list">
+          <span
+            v-for="tag in tags"
+            :key="tag"
+            class="tag-chip"
+            :style="getTagStyle(tag)"
+          >
+            <span class="tag-chip-label">{{ tag }}</span>
+            <button
+              type="button"
+              class="tag-chip-remove"
+              :aria-label="`remove tag ${tag}`"
+              @click="removeTag(tag)"
+            >
+              ×
+            </button>
+          </span>
+          <input
+            v-model="tagInput"
+            type="text"
+            class="tag-input"
+            :placeholder="addTagPlaceholder"
+            aria-label="add tag"
+            @keydown="handleTagKeydown"
+            @blur="commitTagInput"
+          >
+        </div>
+      </div>
+      <div class="summarySection">
+        <button
+          type="button"
+          class="summary-toggle"
+          :aria-expanded="String(isSummaryOpen)"
+          @click="toggleSummary"
+        >
+          <span class="summary-toggle-icon">{{ isSummaryOpen ? '▾' : '▸' }}</span>
+          <span class="summary-toggle-label">{{ summaryLabel }}</span>
+          <span
+            v-if="!isSummaryOpen && displaySummary"
+            class="summary-preview"
+          >{{ displaySummary }}</span>
+        </button>
+        <div
+          v-if="isSummaryOpen"
+          class="summary-editor"
+        >
+          <textarea
+            class="summary-textarea"
+            rows="3"
+            :value="displaySummary"
+            :placeholder="summaryPlaceholder"
+            aria-label="note summary"
+            @input="updateSummary"
+          />
+        </div>
+      </div>
+    </div>
     <SplitpanesWrapper
       ref="splitpanesWrapper"
       class="contents-main"
@@ -53,6 +113,8 @@
 <script>
 import SplitpanesWrapper from '@/components/SplitpanesWrapper.vue'
 import Footer from '@/components/Footer.vue'
+import i18n from '@/lang'
+import { extractHeadingsSummary, getTagBadgeColor, normalizeTags } from '@/utils/noteMeta'
 
 export default {
     name: 'NoteContents',
@@ -71,7 +133,9 @@ export default {
       hideEditPane: false,
       hidePreviewPane: false,
       width: window.innerWidth,
-      height: window.innerHeight
+      height: window.innerHeight,
+      tagInput: '',
+      isSummaryOpen: false
     }
   },
   computed: {
@@ -128,6 +192,72 @@ export default {
         return 'editor'
       }
       return 'both'
+    },
+    /**
+     * 処理名: 現在ノートタグ一覧取得
+     * 処理概要: ストアから現在ノートのタグ配列を返す
+     * 実装理由: タグ設定欄に現在ノートのタグを表示するため
+     * @returns {string[]} タグ配列
+     */
+    tags() {
+      return normalizeTags(this.$store.getters.currentNoteTags)
+    },
+    /**
+     * 処理名: 保存済み要約取得
+     * 処理概要: ストアから永続化済みの要約文字列を返す（未設定時は undefined）
+     * 実装理由: 未設定時のみ自動生成を行う判定に使うため
+     * @returns {string|undefined} 保存済み要約
+     */
+    storedSummary() {
+      return this.$store.getters.currentNoteSummary
+    },
+    /**
+     * 処理名: 表示用要約取得
+     * 処理概要: 永続化済み要約があればそれを返し、未設定時は # と ## の行を抽出して返す
+     * 実装理由: 未設定ノートを開いた際に見出しベースの要約を表示するため
+     * @returns {string} 表示用要約文字列
+     */
+    displaySummary() {
+      if (typeof this.storedSummary === 'string') {
+        return this.storedSummary
+      }
+      return extractHeadingsSummary(this.source)
+    },
+    /**
+     * 処理名: タグラベル文字列取得
+     * 処理概要: i18n またはフォールバックのタグラベルを返す
+     * 実装理由: テスト環境など i18n 未注入時でも安全に表示するため
+     * @returns {string} タグラベル
+     */
+    tagsLabel() {
+      return this.translateLabel('message.noteMeta.tags', 'タグ')
+    },
+    /**
+     * 処理名: タグ入力プレースホルダー取得
+     * 処理概要: i18n またはフォールバックのプレースホルダーを返す
+     * 実装理由: テスト環境など i18n 未注入時でも安全に表示するため
+     * @returns {string} プレースホルダー
+     */
+    addTagPlaceholder() {
+      return this.translateLabel('message.noteMeta.addTagPlaceholder', 'タグを追加...')
+    },
+    /**
+     * 処理名: 要約ラベル文字列取得
+     * 処理概要: i18n またはフォールバックの要約ラベルを返す
+     * 実装理由: テスト環境など i18n 未注入時でも安全に表示するため
+     * @returns {string} 要約ラベル
+     */
+    summaryLabel() {
+      return this.translateLabel('message.noteMeta.summary', '要約')
+    },
+    /**
+     * 処理名: 要約入力プレースホルダー取得
+     * 処理概要: i18n またはフォールバックの要約プレースホルダーを返す
+     * 実装理由: テスト環境など i18n 未注入時でも安全に表示するため
+     * @returns {string} プレースホルダー
+     */
+    summaryPlaceholder() {
+      return this.translateLabel('message.noteMeta.summaryPlaceholder', '要約を入力...')
     }
   },
   watch: {
@@ -250,6 +380,90 @@ export default {
      */
     updateTitle(e) {
       this.$store.dispatch('updateTitle', e.target.value)
+    },
+    /**
+     * 処理名: タグスタイル取得
+     * 処理概要: タグ名に応じた Gmail ラベル風の配色スタイルを返す
+     * 実装理由: タグごとに見分けやすいラベル配色を適用するため
+     * @param {string} tag - タグ名
+     * @returns {object} インラインスタイルオブジェクト
+     */
+    getTagStyle(tag) {
+      return getTagBadgeColor(tag)
+    },
+    /**
+     * 処理名: タグ入力確定
+     * 処理概要: 入力文字列をカンマ区切りで分割して重複なくタグを追加保存する
+     * 実装理由: ユーザーが入力した複数タグをストアへ反映するため
+     */
+    commitTagInput() {
+      const raw = typeof this.tagInput === 'string' ? this.tagInput : ''
+      const candidates = raw.split(',').map((item) => item.trim()).filter(Boolean)
+      this.tagInput = ''
+      if (candidates.length === 0) return
+      const nextTags = normalizeTags([...this.tags, ...candidates])
+      if (nextTags.length === this.tags.length) return
+      this.$store.dispatch('updateTags', nextTags)
+    },
+    /**
+     * 処理名: タグ削除
+     * 処理概要: 指定されたタグを現在のタグ一覧から除外して保存する
+     * 実装理由: ラベルの × ボタンから個別タグを削除できるようにするため
+     * @param {string} targetTag - 削除対象タグ名
+     */
+    removeTag(targetTag) {
+      const nextTags = this.tags.filter((tag) => tag !== targetTag)
+      this.$store.dispatch('updateTags', nextTags)
+    },
+    /**
+     * 処理名: タグ入力キーダウン処理
+     * 処理概要: Enter/カンマでタグを追加し、空欄時の Backspace で末尾タグを削除する
+     * 実装理由: キーボード操作で連続して複数タグを快適に編集できるようにするため
+     * @param {KeyboardEvent} e - キーボードイベント
+     */
+    handleTagKeydown(e) {
+      if (e.isComposing) return
+      if (e.key === 'Enter' || e.key === ',') {
+        e.preventDefault()
+        this.commitTagInput()
+        return
+      }
+      if (e.key === 'Backspace' && this.tagInput === '' && this.tags.length > 0) {
+        const nextTags = this.tags.slice(0, -1)
+        this.$store.dispatch('updateTags', nextTags)
+      }
+    },
+    /**
+     * 処理名: 要約欄開閉トグル
+     * 処理概要: 要約編集エリアの開閉状態を切り替える
+     * 実装理由: 普段はエディタ領域を広く保ち、必要なときだけ要約を確認・編集できるようにするため
+     */
+    toggleSummary() {
+      this.isSummaryOpen = !this.isSummaryOpen
+    },
+    /**
+     * 処理名: メタラベル翻訳取得
+     * 処理概要: i18n グローバルインスタンスから翻訳文字列を取得し、取得不能時はフォールバックを返す
+     * 実装理由: テスト環境で $t 未登録による Vue 警告を発生させずに多言語表示するため
+     * @param {string} key - i18n キー
+     * @param {string} fallback - フォールバック文字列
+     * @returns {string} 翻訳文字列
+     */
+    translateLabel(key, fallback) {
+      const globalI18n = i18n && i18n.global
+      if (globalI18n && typeof globalI18n.t === 'function') {
+        return globalI18n.t(key)
+      }
+      return fallback
+    },
+    /**
+     * 処理名: 要約更新
+     * 処理概要: ユーザーが入力した要約文字列をストアの updateSummary アクションで保存する
+     * 実装理由: ユーザー編集時のみ永続化データに要約を保存するため
+     * @param {InputEvent} e - input イベント
+     */
+    updateSummary(e) {
+      this.$store.dispatch('updateSummary', e.target.value)
     }
   }
 }
@@ -296,5 +510,156 @@ export default {
 
 .view-mode-button--active {
   color: rgb(30, 135, 240);
+}
+
+.noteMetaSection {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  background-color: #fafafa;
+  padding: 6px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.tagSection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.meta-label {
+  color: #5f6368;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  max-width: 100%;
+}
+
+.tag-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-chip-remove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.7;
+  border-radius: 2px;
+}
+
+.tag-chip-remove:hover {
+  opacity: 1;
+  background-color: rgba(0, 0, 0, 0.08);
+}
+
+.tag-input {
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 12px;
+  color: #2c3e50;
+  min-width: 100px;
+  flex: 1 1 120px;
+  padding: 2px 4px;
+}
+
+.summarySection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.summary-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  cursor: pointer;
+  text-align: left;
+  color: #5f6368;
+  font-size: 12px;
+  width: 100%;
+}
+
+.summary-toggle:hover {
+  color: #2c3e50;
+}
+
+.summary-toggle-icon {
+  width: 12px;
+  display: inline-block;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.summary-toggle-label {
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.summary-preview {
+  color: #70757a;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.summary-editor {
+  width: 100%;
+}
+
+.summary-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 4px;
+  background-color: #ffffff;
+  color: #2c3e50;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 6px 8px;
+  height: calc(1.5em * 3 + 14px);
+  resize: vertical;
+  outline: none;
+}
+
+.summary-textarea:focus {
+  border-color: #1e87f0;
 }
 </style>
