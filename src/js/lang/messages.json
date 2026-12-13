@@ -4,6 +4,17 @@
       "welcome" : "Welcome to Your Vue.js App",
       "Delete" : "Can I delete it?",
       "projectLoadFailed" : "The selected note could not be loaded. Your current note remains open.",
+      "noteMeta" : {
+        "tags" : "Tags",
+        "addTagPlaceholder" : "Add tag...",
+        "summary" : "Summary",
+        "summaryPlaceholder" : "Enter summary...",
+        "generateSummary" : "Generate",
+        "generateTags" : "Suggest tags",
+        "aiPreparing" : "Preparing AI model...",
+        "aiGeneratingSummary" : "Generating summary...",
+        "aiGeneratingTags" : "Selecting tags..."
+      },
       "SettingPage" : {
         "title" : {
           "settings" : "Settings",
@@ -84,6 +95,17 @@
       "welcome" : "Vue.jsアプリケーションへようこそ",
       "Delete" : "削除してよいですか？",
       "projectLoadFailed" : "選択したノートを読み込めませんでした。現在のノートは開いたままです。",
+      "noteMeta" : {
+        "tags" : "タグ",
+        "addTagPlaceholder" : "タグを追加...",
+        "summary" : "要約",
+        "summaryPlaceholder" : "要約を入力...",
+        "generateSummary" : "自動生成",
+        "generateTags" : "タグ選定",
+        "aiPreparing" : "AIモデルを準備中...",
+        "aiGeneratingSummary" : "要約を生成中...",
+        "aiGeneratingTags" : "タグを選定中..."
+      },
       "SettingPage" : {
         "title" : {
           "settings" : "設定",

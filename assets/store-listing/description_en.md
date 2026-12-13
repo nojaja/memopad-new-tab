@@ -10,6 +10,9 @@ Your notes are automatically saved and ready the next time you open a tab.
 * Note List
 Create multiple notes for different purposes and switch between them with ease.
 
+* Organize Notes with Tags and Summaries
+Attach multiple label-style tags and a collapsible summary to each note, and search across both note content and tags from the sidebar. On browsers with Chrome Built-in AI, you can also generate summaries and suggest matching tags locally on your device.
+
 * More Expressive with Markdown
 Use Markdown syntax to write with headings, lists, tables, code blocks, and more.
 See [the official guide](https://github.github.com/gfm/) for Markdown syntax.
@@ -34,6 +37,12 @@ See the final result right alongside your writing for a seamless note-taking exp
 [Updates]
 
 v1.3.24 (2026/12/13)
+* Added note tags, summaries, and improved sidebar search
+Added a multi-tag section with label-style badges and a collapsible, editable summary section below the title. When no summary is saved yet, headings (`#` and `##`) are extracted automatically without writing to storage until edited. Sidebar search now matches tags as well, with a clear button on the right side of the search box.
+
+* Added local AI summary generation and tag suggestion via Chrome Built-in AI
+In environments where Chrome Built-in AI is available, you can generate a 3-line summary from the note content or automatically suggest matching tags from existing tags across all notes. The AI model is initialized on button click with status displayed in the footer, and the buttons are hidden when unsupported.
+
 * Added Markdown folding support for headings, horizontal rules, and blocks
 You can now fold `#` headings (including nested subheadings), horizontal rules (`---`, `***`, `___`), fenced code blocks (` ``` ` / `~~~`), Frontmatter, `<!-- #region -->` markers, and indented blocks seamlessly in the editor.
 
