@@ -57,4 +57,12 @@ describe('store タグ・要約・タグ検索テスト', () => {
     const unmatched = storeModule.getters.refreshFileList
     expect(unmatched.some((item) => item.uri === noteName)).toBe(false)
   })
+
+  test('allNoteTags が全ドキュメントのタグを重複なく返す', async () => {
+    await storeModule.dispatch('updateTags', ['alpha', 'beta'])
+    await storeModule.dispatch('newProject')
+    await storeModule.dispatch('updateTags', ['beta', 'gamma'])
+
+    expect(storeModule.getters.allNoteTags).toEqual(['alpha', 'beta', 'gamma'])
+  })
 })

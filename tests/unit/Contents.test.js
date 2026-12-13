@@ -14,14 +14,22 @@ describe('Contents.vue', () => {
   }
 
   let tagsState
+  let allTagsState
   let summaryState
   let sourceState
+  const originalLanguageModel = globalThis.LanguageModel
+  const originalSummarizer = globalThis.Summarizer
+  const originalAi = globalThis.ai
 
   beforeEach(() => {
     scrollToTopMock = jest.fn()
     tagsState = []
+    allTagsState = ['work', 'design']
     summaryState = undefined
     sourceState = '# テスト'
+    delete globalThis.LanguageModel
+    delete globalThis.Summarizer
+    delete globalThis.ai
     configState = {
       general: {},
       editor: { automaticLayout: true, fontSize: 14, theme: 'vs', tabSize: 4 },
@@ -40,12 +48,19 @@ describe('Contents.vue', () => {
         source: () => sourceState,
         config: () => configState,
         currentNoteTags: () => tagsState,
+        allNoteTags: () => allTagsState,
         currentNoteSummary: () => summaryState
       }
     })
 
     dispatchMock = jest.fn()
     store.dispatch = dispatchMock
+  })
+
+  afterEach(() => {
+    globalThis.LanguageModel = originalLanguageModel
+    globalThis.Summarizer = originalSummarizer
+    globalThis.ai = originalAi
   })
 
   function mountContents() {
@@ -222,5 +237,59 @@ describe('Contents.vue', () => {
 
     await wrapper.find('.summary-toggle').trigger('click')
     expect(wrapper.find('.summary-textarea').element.value).toBe('保存済みの要約')
+  })
+
+  test('ローカルLLMが利用できない環境では要約・タグ生成ボタンを表示しない', async () => {
+    const wrapper = mountContents()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(wrapper.find('.meta-ai-button--summary').exists()).toBe(false)
+    expect(wrapper.find('.meta-ai-button--tags').exists()).toBe(false)
+  })
+
+  test('ローカルLLM利用可能時はボタンが表示され、押下時にフッターへ準備表示を出しつつ要約とタグを更新する', async () => {
+    tagsState = ['work']
+    let resolvePrompt
+    globalThis.LanguageModel = {
+      availability: jest.fn().mockResolvedValue('available'),
+      create: jest.fn().mockResolvedValue({
+        prompt: jest.fn().mockImplementation(() => new Promise((resolve) => {
+          resolvePrompt = resolve
+        })),
+        destroy: jest.fn()
+      })
+    }
+
+    const wrapper = mountContents()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    const summaryBtn = wrapper.find('.meta-ai-button--summary')
+    const tagsBtn = wrapper.find('.meta-ai-button--tags')
+    expect(summaryBtn.exists()).toBe(true)
+    expect(tagsBtn.exists()).toBe(true)
+
+    await summaryBtn.trigger('click')
+    await nextTick()
+    expect(wrapper.find('.ai-status-indicator').exists()).toBe(true)
+
+    resolvePrompt('1行目要約\n2行目要約\n3行目要約')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(dispatchMock).toHaveBeenCalledWith('updateSummary', '1行目要約\n2行目要約\n3行目要約')
+    expect(wrapper.find('.summary-textarea').exists()).toBe(true)
+    expect(wrapper.find('.ai-status-indicator').exists()).toBe(false)
+
+    globalThis.LanguageModel.create.mockResolvedValue({
+      prompt: jest.fn().mockResolvedValue('["design"]'),
+      destroy: jest.fn()
+    })
+    await tagsBtn.trigger('click')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(dispatchMock).toHaveBeenCalledWith('updateTags', ['work', 'design'])
   })
 })

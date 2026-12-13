@@ -8,7 +8,12 @@
         "tags" : "Tags",
         "addTagPlaceholder" : "Add tag...",
         "summary" : "Summary",
-        "summaryPlaceholder" : "Enter summary..."
+        "summaryPlaceholder" : "Enter summary...",
+        "generateSummary" : "Generate",
+        "generateTags" : "Suggest tags",
+        "aiPreparing" : "Preparing AI model...",
+        "aiGeneratingSummary" : "Generating summary...",
+        "aiGeneratingTags" : "Selecting tags..."
       },
       "SettingPage" : {
         "title" : {
@@ -94,7 +99,12 @@
         "tags" : "タグ",
         "addTagPlaceholder" : "タグを追加...",
         "summary" : "要約",
-        "summaryPlaceholder" : "要約を入力..."
+        "summaryPlaceholder" : "要約を入力...",
+        "generateSummary" : "自動生成",
+        "generateTags" : "タグ選定",
+        "aiPreparing" : "AIモデルを準備中...",
+        "aiGeneratingSummary" : "要約を生成中...",
+        "aiGeneratingTags" : "タグを選定中..."
       },
       "SettingPage" : {
         "title" : {

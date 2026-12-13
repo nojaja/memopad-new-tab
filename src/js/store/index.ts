@@ -915,6 +915,23 @@ function applySortOrder(items: ListItem[], sort: string): void {
       return normalizeTags((record as Record<string, unknown>).tags)
     },
     /**
+     * 処理名: 全ドキュメントタグ一覧ゲッター
+     * 処理概要: 全ノートのレコードから設定済みのタグを重複排除して返す
+     * 実装理由: ローカルLLMによるタグ選定時に全ドキュメントの既存タグ候補を提供するため
+     * @param {any} state - Vuex ストア状態
+     * @returns {string[]} 全ドキュメントのタグ一覧
+     */
+    allNoteTags(state): string[] {
+      if (state.sourceVersion < 0) return []
+      const collected: string[] = []
+      for (const noteKey of state.noteKeyList) {
+        const record = state.noteRecords[noteKey]
+        if (!record || typeof record !== 'object') continue
+        collected.push(...normalizeTags((record as Record<string, unknown>).tags))
+      }
+      return normalizeTags(collected)
+    },
+    /**
      * 処理名: 現在ノート要約ゲッター
      * 処理概要: 現在開いているノートの永続化済み要約文字列を返す（未設定時は undefined）
      * 実装理由: 未設定時のみ見出しから自動生成し、設定済みなら保存値を表示するため
