@@ -20,7 +20,7 @@ You can create and edit notes even without an internet connection.
 
 * Powered by Monaco Editor — the Same Editor as VS Code
 Enjoy a rich editing experience with Monaco Editor, the same editor used in VS Code.
-Syntax highlighting and autocompletion make writing Markdown smooth and comfortable.
+Syntax highlighting, autocompletion, and Markdown folding make writing Markdown smooth and comfortable.
 
 * Diagrams with PlantUML
 Memopad New Tab supports PlantUML, letting you create sequence diagrams, class diagrams, flowcharts, and more from plain text.
@@ -32,6 +32,10 @@ See the final result right alongside your writing for a seamless note-taking exp
 
 ---------
 [Updates]
+
+v1.3.24 (2026/12/13)
+* Added Markdown folding support for headings, horizontal rules, and blocks
+You can now fold `#` headings (including nested subheadings), horizontal rules (`---`, `***`, `___`), fenced code blocks (` ``` ` / `~~~`), Frontmatter, `<!-- #region -->` markers, and indented blocks seamlessly in the editor.
 
 v1.3.17 (2026/08/01)
 * Moved notes and settings to Chrome extension storage

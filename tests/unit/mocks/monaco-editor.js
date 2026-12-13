@@ -14,6 +14,12 @@ module.exports = {
   },
   languages: {
     registerCompletionItemProvider: jest.fn(() => ({ dispose: jest.fn() })),
+    registerFoldingRangeProvider: jest.fn(() => ({ dispose: jest.fn() })),
+    FoldingRangeKind: {
+      Comment: { value: 'comment' },
+      Imports: { value: 'imports' },
+      Region: { value: 'region' }
+    },
     CompletionItemKind: {
       Text: 0,
       Method: 1,

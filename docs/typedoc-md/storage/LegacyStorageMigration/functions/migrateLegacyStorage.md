@@ -8,7 +8,7 @@
 
 > **migrateLegacyStorage**(`legacyStorage`, `storage`): `Promise`\<\{ `migrated`: `boolean`; \}\>
 
-Defined in: [storage/LegacyStorageMigration.ts:282](https://github.com/nojaja/memopad-new-tab/blob/4d00dd2bbc89229f9fe970f7b44cf0004aae008e/src/js/storage/LegacyStorageMigration.ts#L282)
+Defined in: [storage/LegacyStorageMigration.ts:282](https://github.com/nojaja/memopad-new-tab/blob/9c47e03dc4c86dc70f393b8f39dc9eb2a46695fb/src/js/storage/LegacyStorageMigration.ts#L282)
 
 処理名: 旧ストレージ移行
 処理概要: localStorage の値を検証付きで chrome.storage.local へ安全に移す
