@@ -798,7 +798,8 @@ function applySortOrder(items: ListItem[], sort: string): void {
      * @returns {{ file: any, filename: string, projectName: string }} 現在ファイル情報
      */
     currentFile(state) {
-      const file = getCurrentFileFromState(state)
+      // fileContainer is markRaw, so keep a reactive counter dependency.
+      const file = state.sourceVersion >= 0 ? getCurrentFileFromState(state) : null
       return {
         file,
         filename: state.currentFile?.filename || '',
@@ -1328,6 +1329,9 @@ function applySortOrder(items: ListItem[], sort: string): void {
      * @param {string} content - 新しいコンテンツ
      */
     async update(context, content) {
+      const currentFile = getCurrentFileFromState(context.state)
+      if (!currentFile) return
+      if (getFileContent(currentFile) === content) return
       context.commit('updateContent', content)
       await context.dispatch('saveProject')
     },

@@ -25,11 +25,14 @@
 ### 2. タイトル編集時（自動保存）
 - 起点: タイトル入力欄 (`Contents.vue`) で `@input`
 - 呼び出しチェーン:
-  - `Contents.vue` `updateTitle`
+  - `Contents.vue` `updateTitle` (`this.$store.dispatch('updateTitle', ...)`)
+  - `store action` `updateTitle`
   - `store mutation` `updateTitle`
   - `dispatch('saveProject')`
-  - `store mutation` `saveProject` -> `localStorage.setItem(noteName, ...)`
-- 備考: タイトル値が変化した場合のみ保存が発火する。
+  - `store mutation` `saveProject` -> `chrome.storage.local` へ保存
+- 備考:
+  - タイトル値が変化した場合のみ `updateTitle` ミューテーションで更新が発火する。
+  - `store.getters.currentFile` は `sourceVersion` に依存し、タイトル更新後の `Contents.vue` `title` computed へ即座に再反映される。
 
 ### 3. 手動保存時（Ctrl+S など）
 - 起点: `App.vue` の保存ハンドラ `saveProject`

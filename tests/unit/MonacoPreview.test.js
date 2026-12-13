@@ -222,15 +222,51 @@ describe('Preview.vue メソッドテスト', () => {
     dispatchSpy.mockRestore()
   })
 
-  test('source watcher は現在の表示行を用いて updateIframeContent を呼ぶ', () => {
-    const updateSpy = jest.fn()
-    Preview.watch.source.call({
-      hasIframeLoaded: true,
-      getVisibleSourceLine: jest.fn().mockReturnValue(12),
-      updateIframeContent: updateSpy,
-      refreshPreview: Preview.methods.refreshPreview
+  test('source watcher はデバウンス後に現在の表示行を用いて updateIframeContent を呼ぶ', () => {
+    jest.useFakeTimers()
+    try {
+      const updateSpy = jest.fn()
+      const ctx = {
+        hasIframeLoaded: true,
+        previewDebounceTimer: null,
+        getVisibleSourceLine: jest.fn().mockReturnValue(12),
+        updateIframeContent: updateSpy,
+        refreshPreview: Preview.methods.refreshPreview,
+        clearPreviewDebounceTimer: Preview.methods.clearPreviewDebounceTimer,
+        schedulePreviewRefresh: Preview.methods.schedulePreviewRefresh
+      }
+
+      Preview.watch.source.call(ctx)
+      Preview.watch.source.call(ctx)
+      Preview.watch.source.call(ctx)
+
+      expect(updateSpy).not.toHaveBeenCalled()
+      jest.advanceTimersByTime(250)
+      expect(updateSpy).toHaveBeenCalledTimes(1)
+      expect(updateSpy).toHaveBeenCalledWith(12)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  test('mermaid コードブロックがない場合は config.mermaid true でも mermaid.initialize を呼ばない', async () => {
+    const mermaidMock = require('mermaid').default
+    mermaidMock.initialize.mockClear()
+    mermaidMock.render.mockClear()
+
+    const cfg = { ...defaultConfig, mermaid: true }
+    wrapper = shallowMount(Preview, {
+      props: {
+        source: '# 通常の見出し\n\n本文のみ',
+        config: cfg
+      }
     })
-    expect(updateSpy).toHaveBeenCalledWith(12)
+
+    const html = await wrapper.vm.renderMarkdown()
+
+    expect(html).toContain('通常の見出し')
+    expect(mermaidMock.initialize).not.toHaveBeenCalled()
+    expect(mermaidMock.render).not.toHaveBeenCalled()
   })
 
   test('autoUpdate false のとき renderMarkdown が呼ばれない', async () => {

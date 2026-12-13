@@ -244,12 +244,12 @@ export default {
     },
     /**
      * 処理名: タイトル更新
-     * 処理概要: 入力イベントからタイトル値を取得してストアにコミットする
-     * 実装理由: ユーザーのタイトル編集をリアルタイムにストアへ反映するため
+     * 処理概要: 入力イベントからタイトル値を取得してストアの updateTitle アクションをディスパッチする
+     * 実装理由: ユーザーのタイトル編集をリアクティブ状態とストレージ双方へ即時反映するため
      * @param {InputEvent} e - input イベント
      */
     updateTitle(e) {
-      this.$store.commit('updateTitle', e.target.value)
+      this.$store.dispatch('updateTitle', e.target.value)
     }
   }
 }

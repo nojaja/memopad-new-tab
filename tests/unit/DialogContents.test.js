@@ -87,6 +87,9 @@ describe('Contents.vue テスト', () => {
       mutations: {
         updateTitle: jest.fn(),
         deleteProject: jest.fn()
+      },
+      actions: {
+        updateTitle: jest.fn()
       }
     })
 
@@ -114,11 +117,11 @@ describe('Contents.vue テスト', () => {
     expect(wrapper.vm.height).toBe(768)
   })
 
-  test('updateTitle が store commit を呼ぶ', () => {
-    const commitSpy = jest.spyOn(store, 'commit')
+  test('updateTitle が store dispatch を呼ぶ', () => {
+    const dispatchSpy = jest.spyOn(store, 'dispatch')
     wrapper.vm.updateTitle({ target: { value: '新しいタイトル' } })
-    expect(commitSpy).toHaveBeenCalledWith('updateTitle', '新しいタイトル')
-    commitSpy.mockRestore()
+    expect(dispatchSpy).toHaveBeenCalledWith('updateTitle', '新しいタイトル')
+    dispatchSpy.mockRestore()
   })
 
   test('title computed が getDescription を持つ file で description を返す', async () => {

@@ -16,7 +16,6 @@
           :source="source"
           :on-change="onChange"
           :config="config.editor"
-          @update:source="onChange"
           @editor-scroll="handleEditorScroll"
           @editor-focus="handleEditorFocus"
           @editor-blur="handleEditorBlur"

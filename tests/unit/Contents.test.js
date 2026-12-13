@@ -138,4 +138,13 @@ describe('Contents.vue', () => {
     const wrapper = mountContents()
     expect(wrapper.find('button[aria-label="delete note"]').exists()).toBe(false)
   })
+
+  test('タイトル入力時に store.dispatch("updateTitle", value) が呼ばれる', async () => {
+    const wrapper = mountContents()
+    const input = wrapper.find('.titleSection input')
+
+    await input.setValue('新しいタイトル')
+
+    expect(dispatchMock).toHaveBeenCalledWith('updateTitle', '新しいタイトル')
+  })
 })
