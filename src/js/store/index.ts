@@ -7,6 +7,7 @@ import i18n from '../lang'
 import { createChromeLocalStorage, isChromeStorageAvailable } from '../storage/ChromeLocalStorage'
 import { migrateLegacyStorage } from '../storage/LegacyStorageMigration'
 import { DEFAULT_MULTIBYTE_PRESET_NAME, getDefaultConfig } from '../utils/defaultConfig'
+import { matchesSearchFilter, normalizeTags } from '../utils/noteMeta'
 
 // import Debug from '../Debug'
 
@@ -499,7 +500,7 @@ function restoreProjectId(id: unknown, projectName: unknown): unknown {
  */
 function buildProjectMeta(parsed: Record<string, unknown>): Record<string, unknown> {
   const restoredId = restoreProjectId(parsed.id, parsed.projectName)
-  return {
+  const meta: Record<string, unknown> = {
     v: typeof parsed.v === 'number' ? parsed.v : 0.1,
     id: restoredId ?? null,
     gistid: parsed.gistid ?? '',
@@ -509,6 +510,85 @@ function buildProjectMeta(parsed: Record<string, unknown>): Record<string, unkno
     projectName: typeof parsed.projectName === 'string' ? parsed.projectName : '',
     description: typeof parsed.description === 'string' ? parsed.description : ''
   }
+  const tags = normalizeTags(parsed.tags)
+  if (tags.length > 0) {
+    meta.tags = tags
+  }
+  if (typeof parsed.summary === 'string') {
+    meta.summary = parsed.summary
+  }
+  return meta
+}
+
+/**
+ * 処理名: ノートレコード更新オブジェクト生成
+ * 処理概要: コンテナ JSON から正規化したレコードへ既存のタグと要約を引き継ぐ
+ * 実装理由: FileContainer 経由の保存時にタグや要約が失われないようにするため
+ * @param {string} containerJson - FileContainer の JSON 文字列
+ * @param {unknown} existingRecord - 既存の noteRecords エントリ
+ * @returns {Record<string, unknown>|null} 更新済みノートレコード
+ */
+function buildUpdatedNoteRecord(containerJson: string, existingRecord: unknown): Record<string, unknown> | null {
+  const normalized = normalizeStoredProject(containerJson)
+  if (!normalized) return null
+  if (existingRecord && typeof existingRecord === 'object') {
+    const existing = existingRecord as Record<string, unknown>
+    const tags = normalizeTags(existing.tags)
+    if (tags.length > 0) {
+      normalized.tags = tags
+    }
+    if (typeof existing.summary === 'string') {
+      normalized.summary = existing.summary
+    }
+  }
+  return normalized
+}
+
+/**
+ * 処理名: コンテナ変更のノートレコード同期
+ * 処理概要: fileContainer の最新状態を既存タグ・要約付きで noteRecords へ同期しバージョンを進める
+ * 実装理由: updateTitle / updateContent / saveProject 間の重複処理を排除するため
+ * @param {object} state - Vuex ストア状態
+ * @param {FileContainer} state.fileContainer - ファイルコンテナ
+ * @param {Record<string, unknown>} state.noteRecords - ノートレコードマップ
+ * @param {number} state.sourceVersion - リアクティブ更新用バージョン
+ */
+function syncContainerToNoteRecord(state: {
+  fileContainer: FileContainer
+  noteRecords: Record<string, unknown>
+  sourceVersion: number
+}): void {
+  const noteName = state.fileContainer.getProjectName()
+  state.noteRecords[noteName] = buildUpdatedNoteRecord(
+    state.fileContainer.getContainerJson(),
+    state.noteRecords[noteName]
+  )
+  state.sourceVersion += 1
+}
+
+/**
+ * 処理名: ミューテーション用ノートレコード取得
+ * 処理概要: 現在ノートのレコードコピーを取得（未作成時はコンテナから生成）して返す
+ * 実装理由: updateTags / updateSummary 間のベースレコード取得処理を共通化するため
+ * @param {object} state - Vuex ストア状態
+ * @param {CurrentFileEntry} [state.currentFile] - 現在ファイル情報
+ * @param {FileContainer} state.fileContainer - ファイルコンテナ
+ * @param {Record<string, unknown>} state.noteRecords - ノートレコードマップ
+ * @returns {{ noteName: string, record: Record<string, unknown> }|null} ノートキーとレコードの組
+ */
+function getOrCreateNoteRecordForMutation(state: {
+  currentFile?: CurrentFileEntry
+  fileContainer: FileContainer
+  noteRecords: Record<string, unknown>
+}): { noteName: string; record: Record<string, unknown> } | null {
+  const noteName = state.currentFile?.projectName || state.fileContainer.getProjectName()
+  if (!noteName) return null
+  const currentRecord = state.noteRecords[noteName]
+  const record = (currentRecord && typeof currentRecord === 'object')
+    ? { ...(currentRecord as Record<string, unknown>) }
+    : buildUpdatedNoteRecord(state.fileContainer.getContainerJson(), null)
+  if (!record) return null
+  return { noteName, record }
 }
 
 /**
@@ -633,7 +713,7 @@ function getListItemWithFilter(raw: unknown, noteKey: string, currentProjectName
   if (fileKeys.length === 0) return null
   const first = (filesMap[fileKeys[0]] || {}) as Record<string, unknown>
   const content = typeof first.content === 'string' ? first.content : ''
-  if (content.indexOf(filter) === -1) return null
+  if (!matchesSearchFilter(content, parsed.tags, filter)) return null
   const projectName = typeof parsed.projectName === 'string' ? parsed.projectName : ''
   const label = getFirstFileLabel(parsed, noteKey)
   return makeListItemEntry(
@@ -798,7 +878,8 @@ function applySortOrder(items: ListItem[], sort: string): void {
      * @returns {{ file: any, filename: string, projectName: string }} 現在ファイル情報
      */
     currentFile(state) {
-      const file = getCurrentFileFromState(state)
+      // fileContainer is markRaw, so keep a reactive counter dependency.
+      const file = state.sourceVersion >= 0 ? getCurrentFileFromState(state) : null
       return {
         file,
         filename: state.currentFile?.filename || '',
@@ -817,6 +898,54 @@ function applySortOrder(items: ListItem[], sort: string): void {
       return state.sourceVersion >= 0
         ? getFileContent(getCurrentFileFromState(state))
         : ''
+    },
+    /**
+     * 処理名: 現在ノートタグゲッター
+     * 処理概要: 現在開いているノートのタグ配列を返す
+     * 実装理由: タイトル下部のタグ設定欄へ現在のタグ一覧を供給するため
+     * @param {any} state - Vuex ストア状態
+     * @returns {string[]} タグ配列
+     */
+    currentNoteTags(state): string[] {
+      if (state.sourceVersion < 0) return []
+      const projectName = state.currentFile?.projectName
+      if (!projectName) return []
+      const record = state.noteRecords[projectName]
+      if (!record || typeof record !== 'object') return []
+      return normalizeTags((record as Record<string, unknown>).tags)
+    },
+    /**
+     * 処理名: 全ドキュメントタグ一覧ゲッター
+     * 処理概要: 全ノートのレコードから設定済みのタグを重複排除して返す
+     * 実装理由: ローカルLLMによるタグ選定時に全ドキュメントの既存タグ候補を提供するため
+     * @param {any} state - Vuex ストア状態
+     * @returns {string[]} 全ドキュメントのタグ一覧
+     */
+    allNoteTags(state): string[] {
+      if (state.sourceVersion < 0) return []
+      const collected: string[] = []
+      for (const noteKey of state.noteKeyList) {
+        const record = state.noteRecords[noteKey]
+        if (!record || typeof record !== 'object') continue
+        collected.push(...normalizeTags((record as Record<string, unknown>).tags))
+      }
+      return normalizeTags(collected)
+    },
+    /**
+     * 処理名: 現在ノート要約ゲッター
+     * 処理概要: 現在開いているノートの永続化済み要約文字列を返す（未設定時は undefined）
+     * 実装理由: 未設定時のみ見出しから自動生成し、設定済みなら保存値を表示するため
+     * @param {any} state - Vuex ストア状態
+     * @returns {string|undefined} 保存済み要約文字列または undefined
+     */
+    currentNoteSummary(state): string | undefined {
+      if (state.sourceVersion < 0) return undefined
+      const projectName = state.currentFile?.projectName
+      if (!projectName) return undefined
+      const record = state.noteRecords[projectName]
+      if (!record || typeof record !== 'object') return undefined
+      const summary = (record as Record<string, unknown>).summary
+      return typeof summary === 'string' ? summary : undefined
     },
     /**
      * 処理名: 設定ゲッター
@@ -904,8 +1033,39 @@ function applySortOrder(items: ListItem[], sort: string): void {
       if (currentTitle === title) return
       setFileDescription(currentFile, title)
       state.fileContainer.putFile(currentFile)
-      const noteName = state.fileContainer.getProjectName()
-      state.noteRecords[noteName] = normalizeStoredProject(state.fileContainer.getContainerJson())
+      syncContainerToNoteRecord(state)
+    },
+    /**
+     * 処理名: タグ更新ミューテーション
+     * 処理概要: 現在ノートのタグ一覧を更新する
+     * 実装理由: ユーザーが追加・削除したタグをリアクティブ状態とストレージへ反映するため
+     * @param {any} state - Vuex ストア状態
+     * @param {unknown} tags - 新しいタグ配列
+     */
+    updateTags(state, tags) {
+      const target = getOrCreateNoteRecordForMutation(state)
+      if (!target) return
+      const normalizedTags = normalizeTags(tags)
+      if (normalizedTags.length > 0) {
+        target.record.tags = normalizedTags
+      } else {
+        delete target.record.tags
+      }
+      state.noteRecords[target.noteName] = target.record
+      state.sourceVersion += 1
+    },
+    /**
+     * 処理名: 要約更新ミューテーション
+     * 処理概要: 現在ノートの要約文字列を更新する
+     * 実装理由: ユーザーが要約欄に入力した内容のみを永続化データへ保存するため
+     * @param {any} state - Vuex ストア状態
+     * @param {string} summary - 新しい要約文字列
+     */
+    updateSummary(state, summary) {
+      const target = getOrCreateNoteRecordForMutation(state)
+      if (!target) return
+      target.record.summary = typeof summary === 'string' ? summary : ''
+      state.noteRecords[target.noteName] = target.record
       state.sourceVersion += 1
     },
     /**
@@ -923,9 +1083,7 @@ function applySortOrder(items: ListItem[], sort: string): void {
       if (currentContent === content) return
       setFileContent(currentFile, content)
       state.fileContainer.putFile(currentFile)
-      const noteName = state.fileContainer.getProjectName()
-      state.noteRecords[noteName] = normalizeStoredProject(state.fileContainer.getContainerJson())
-      state.sourceVersion += 1
+      syncContainerToNoteRecord(state)
     },
     /**
      * 処理名: プロジェクト保存ミューテーション
@@ -935,9 +1093,7 @@ function applySortOrder(items: ListItem[], sort: string): void {
      */
     saveProject(state) {
       state.fileContainer.setLastUpdatedTime(new Date().getTime())
-      const noteName = state.fileContainer.getProjectName()
-      state.noteRecords[noteName] = normalizeStoredProject(state.fileContainer.getContainerJson())
-      state.sourceVersion += 1
+      syncContainerToNoteRecord(state)
     },
     // プロジェクトの読み込み処理
     /**
@@ -1088,7 +1244,7 @@ function applySortOrder(items: ListItem[], sort: string): void {
       updateFirstFileDescriptionForCopy(duplicatedContainer)
       updateContainerTimes(duplicatedContainer, Date.now())
 
-      state.noteRecords[noteName] = normalizeStoredProject(duplicatedContainer.getContainerJson())
+      state.noteRecords[noteName] = buildUpdatedNoteRecord(duplicatedContainer.getContainerJson(), state.noteRecords[currentProjectName])
       if (state.noteKeyList.indexOf(noteName) === -1) {
         state.noteKeyList.push(noteName)
       }
@@ -1321,6 +1477,28 @@ function applySortOrder(items: ListItem[], sort: string): void {
       await context.dispatch('saveProject')
     },
     /**
+     * 処理名: タグ更新アクション
+     * 処理概要: updateTags ミューテーションをコミットして永続化する
+     * 実装理由: タグ変更をアクション経由で保存するため
+     * @param {any} context - Vuex アクションコンテキスト
+     * @param {unknown} tags - 新しいタグ配列
+     */
+    async updateTags(context, tags) {
+      context.commit('updateTags', tags)
+      await context.dispatch('saveProject')
+    },
+    /**
+     * 処理名: 要約更新アクション
+     * 処理概要: updateSummary ミューテーションをコミットして永続化する
+     * 実装理由: 要約変更をアクション経由で保存するため
+     * @param {any} context - Vuex アクションコンテキスト
+     * @param {string} summary - 新しい要約文字列
+     */
+    async updateSummary(context, summary) {
+      context.commit('updateSummary', summary)
+      await context.dispatch('saveProject')
+    },
+    /**
      * 処理名: コンテンツ更新アクション
      * 処理概要: updateContent ミューテーションをコミットする
      * 実装理由: エディタの変更をアクション経由でストアに反映するため
@@ -1328,6 +1506,9 @@ function applySortOrder(items: ListItem[], sort: string): void {
      * @param {string} content - 新しいコンテンツ
      */
     async update(context, content) {
+      const currentFile = getCurrentFileFromState(context.state)
+      if (!currentFile) return
+      if (getFileContent(currentFile) === content) return
       context.commit('updateContent', content)
       await context.dispatch('saveProject')
     },

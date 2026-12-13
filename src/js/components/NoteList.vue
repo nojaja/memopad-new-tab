@@ -26,6 +26,20 @@
               class="input"
             >
           </div>
+          <button
+            type="button"
+            class="search-clear-button"
+            :class="{ 'search-clear-button--empty': !itemList.filter }"
+            aria-label="clear search"
+            title="clear search"
+            @click="clearSearchFilter"
+          >
+            <UniconIcon
+              name="times"
+              width="14px"
+              height="14px"
+            />
+          </button>
         </div>
       </li>
       <li
@@ -186,6 +200,16 @@ export default {
         return Math.min(this.items.length - 1, activeIndex + 1)
       }
       return Math.max(0, activeIndex - 1)
+    },
+    /**
+     * 処理名: 検索ワード削除
+     * 処理概要: 検索フィルター文字列を空文字にリセットする
+     * 実装理由: 検索ボックス右側の削除ボタンから検索条件をワンクリックで解除できるようにするため
+     */
+    clearSearchFilter: function () {
+      if (this.itemList) {
+        this.itemList.filter = ''
+      }
     },
     /**
      * 処理名: タイトル整形
@@ -397,7 +421,8 @@ export default {
 .noteListItem-input {
   border-radius: 17px;
   display: flex;
-  padding: 8px 1px;
+  align-items: center;
+  padding: 8px 6px 8px 1px;
   -webkit-transition: .3s;
   transition: .3s;
   white-space: nowrap;
@@ -407,6 +432,30 @@ export default {
   font-size: 14px;
   opacity: .6;
   position: relative;
+}
+
+.search-clear-button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  padding: 2px;
+  margin-left: 4px;
+  cursor: pointer;
+  color: #2c3e50;
+  opacity: 0.85;
+  border-radius: 50%;
+}
+
+.search-clear-button--empty {
+  opacity: 0.3;
+}
+
+.search-clear-button:hover {
+  opacity: 1;
+  background-color: rgba(0, 0, 0, 0.06);
 }
 
 .input {

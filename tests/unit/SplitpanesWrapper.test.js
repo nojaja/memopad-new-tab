@@ -107,6 +107,29 @@ describe('SplitpanesWrapper.vue branches テスト', () => {
     dispatchSpy.mockRestore()
   })
 
+  test('MonacoEditor からの変更通知で store update action が重複せず1回だけ呼ばれる', async () => {
+    const wrapper = mount(SplitpanesWrapper, {
+      global: {
+        plugins: [store],
+        stubs: {
+          CodeEditor: { template: '<div />' },
+          MarkdownPreview: { template: '<div />' },
+          SplitpanesLayout: { template: '<div><slot /></div>' },
+          PaneSection: { template: '<div><slot /></div>' }
+        }
+      },
+      props: { source: '# テスト', config: defaultConfig, hideEditPane: false, hidePreviewPane: false }
+    })
+    const dispatchSpy = jest.spyOn(store, 'dispatch').mockResolvedValue()
+    const monaco = wrapper.findComponent({ name: 'MonacoEditor' })
+
+    monaco.vm.handleChange('# 1回だけ')
+
+    expect(dispatchSpy).toHaveBeenCalledTimes(1)
+    expect(dispatchSpy).toHaveBeenCalledWith('update', '# 1回だけ')
+    dispatchSpy.mockRestore()
+  })
+
   test('handleEditorScroll は activePane を editor にして非同期で preview.scrollToSourceLine を呼び出す', () => {
     jest.useFakeTimers()
     const previewRef = { scrollToSourceLine: jest.fn() }

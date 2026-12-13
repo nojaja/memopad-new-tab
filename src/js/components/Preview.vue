@@ -19,7 +19,9 @@ import { getDefaultConfig } from '@/utils/defaultConfig'
 
 const SOURCE_LINE_ATTRIBUTE = 'data-source-line'
 const CONTENT_WRAPPER_ID = 'content'
+const PREVIEW_DEBOUNCE_MS = 250
 let mermaidModulePromise = null
+let isMermaidInitialized = false
 
 /**
  * 処理名: Mermaidモジュール取得
@@ -186,6 +188,8 @@ export default {
       hasIframeLoaded: false,
       isSyncingScroll: false,
       scrollEventPending: false,
+      previewDebounceTimer: null,
+      renderGeneration: 0,
       cachedLineElements: [],
       cachedLinePositions: [],
       onIframeLoad: null,
@@ -199,12 +203,12 @@ export default {
   watch: {
     /**
      * 処理名: ソース変更ウォッチャー
-     * 処理概要: source 変更時に描画内容を更新する
-     * 実装理由: 編集中の Markdown を即座に preview へ反映するため
+     * 処理概要: source 変更時にデバウンス付きで描画内容を更新する
+     * 実装理由: 連続入力中の不要な再レンダリングを抑止しレスポンスを保つため
      * @returns {void} なし
      */
     source() {
-      this.refreshPreview()
+      this.schedulePreviewRefresh()
     },
     config: {
       deep: true,
@@ -261,6 +265,7 @@ export default {
    * @returns {void} なし
    */
   beforeUnmount() {
+    this.clearPreviewDebounceTimer()
     const iframe = this.$refs.childFrame
     if (!iframe) return
 
@@ -274,6 +279,31 @@ export default {
     this.removeListener(iframe.contentWindow, 'scroll', this.onIframeScroll)
   },
   methods: {
+    /**
+     * 処理名: preview更新デバウンス解除
+     * 処理概要: 保留中のプレビュー更新タイマーをキャンセルする
+     * 実装理由: 連続入力時やアンマウント時の不要な描画発火を防ぐため
+     * @returns {void} なし
+     */
+    clearPreviewDebounceTimer() {
+      if (this.previewDebounceTimer) {
+        clearTimeout(this.previewDebounceTimer)
+        this.previewDebounceTimer = null
+      }
+    },
+    /**
+     * 処理名: preview更新デバウンス予約
+     * 処理概要: 最後の source 変更から一定時間後に refreshPreview を実行する
+     * 実装理由: 入力中の毎文字レンダリングによるメインスレッド負荷を軽減するため
+     * @returns {void} なし
+     */
+    schedulePreviewRefresh() {
+      this.clearPreviewDebounceTimer()
+      this.previewDebounceTimer = setTimeout(() => {
+        this.previewDebounceTimer = null
+        this.refreshPreview()
+      }, PREVIEW_DEBOUNCE_MS)
+    },
     /**
      * 処理名: preview更新ルーティング
      * 処理概要: iframe のロード状態に応じて srcdoc 更新か本文差し替えを実行する
@@ -441,15 +471,18 @@ export default {
      */
     async initializeMermaid() {
       const mermaidInstance = await loadMermaidModule()
-      mermaidInstance.initialize({
-        startOnLoad: false,
-        securityLevel: 'loose',
-        theme: 'default',
-        flowchart: {
-          htmlLabels: false,
-          useMaxWidth: true
-        }
-      })
+      if (!isMermaidInitialized) {
+        mermaidInstance.initialize({
+          startOnLoad: false,
+          securityLevel: 'loose',
+          theme: 'default',
+          flowchart: {
+            htmlLabels: false,
+            useMaxWidth: true
+          }
+        })
+        isMermaidInitialized = true
+      }
       return mermaidInstance
     },
     /**
@@ -500,10 +533,8 @@ export default {
       const mermaidBlocks = []
       let defaultFence
       let hasOverriddenFence = false
-      let mermaidInstance = null
 
       if (this.config.mermaid) {
-        mermaidInstance = await this.initializeMermaid()
         defaultFence = this.overrideMermaidFence(mdInstance, mermaidBlocks)
         hasOverriddenFence = true
       }
@@ -515,6 +546,7 @@ export default {
         if (mermaidBlocks.length === 0) {
           return html
         }
+        const mermaidInstance = await this.initializeMermaid()
         html = await this.renderMermaidBlocks(html, mermaidBlocks, mermaidInstance)
         return html
       } finally {
@@ -566,8 +598,11 @@ export default {
      * @returns {Promise<void>} なし
      */
     async updateCompiledMarkdown() {
+      const generation = (this.renderGeneration || 0) + 1
+      this.renderGeneration = generation
       const iframe = this.$refs.childFrame
       const content = this.autoUpdate ? await this.renderMarkdown() : ''
+      if (generation !== this.renderGeneration) return
       this.compiledMarkdown = this.buildIframeDocument(content)
       if (iframe && !this.hasIframeLoaded) {
         iframe.srcdoc = this.compiledMarkdown
@@ -737,8 +772,11 @@ export default {
         return
       }
 
+      const generation = (this.renderGeneration || 0) + 1
+      this.renderGeneration = generation
       const currentLine = sourceLine || this.getVisibleSourceLine()
       const content = this.autoUpdate ? await this.renderMarkdown() : ''
+      if (generation !== this.renderGeneration) return
       this.compiledMarkdown = this.buildIframeDocument(content)
 
       const contentWrapper = context.doc.getElementById(CONTENT_WRAPPER_ID)

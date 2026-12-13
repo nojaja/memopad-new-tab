@@ -20,6 +20,7 @@
 <script>
 import { CodeEditor } from 'monaco-editor-vue3'
 import { registerCompletions } from '@/editorCompletions'
+import { registerMarkdownFolding } from '@/editorFolding'
 
 export default {
     name: 'MonacoEditor',
@@ -141,6 +142,7 @@ export default {
     handleEditorDidMount(editor) {
       this.editor = editor
       registerCompletions()
+      registerMarkdownFolding()
 
       if (typeof editor.onDidScrollChange === 'function') {
         this.scrollDisposable = editor.onDidScrollChange(() => {

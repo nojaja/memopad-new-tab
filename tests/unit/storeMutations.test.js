@@ -129,6 +129,27 @@ describe('store mutations - updateTitle', () => {
     expect(storeModule.getters.refreshFileList[0].name).toBe('新しい一覧タイトル')
   })
 
+  test('updateTitle dispatch 後に currentFile getter と localStorage にタイトルが反映される', async () => {
+    const { computed } = require('vue')
+    const noteKey = 'note_title_reactive_test'
+    window.localStorage.setItem(noteKey, makeProjectJson(noteKey, '# 旧タイトル'))
+    storeModule.commit('replaceNoteKeyList', [noteKey])
+    storeModule.commit('loadProject', noteKey)
+
+    const currentTitle = computed(() => {
+      const file = storeModule.getters.currentFile?.file
+      return file ? file.getDescription() : ''
+    })
+    expect(currentTitle.value).toBe('# 旧タイトル')
+
+    await storeModule.dispatch('updateTitle', '更新後タイトル')
+
+    expect(currentTitle.value).toBe('更新後タイトル')
+    const { createChromeLocalStorage } = require('@/storage/ChromeLocalStorage')
+    const saved = await createChromeLocalStorage().get(noteKey)
+    expect(saved.files['index.md'].description).toBe('更新後タイトル')
+  })
+
   test('currentFile がない場合でも例外が発生しない', () => {
     storeModule.state.currentFile = {}
     expect(() => {
