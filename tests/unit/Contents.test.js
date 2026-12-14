@@ -80,6 +80,7 @@ describe('Contents.vue', () => {
         stubs: {
           SplitpanesWrapper: false,
           AppFooter: false,
+          AiProcessingOverlay: false,
           UniconIcon: true
         }
       }

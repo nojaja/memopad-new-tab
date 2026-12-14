@@ -861,7 +861,42 @@ function applySortOrder(items: ListItem[], sort: string): void {
     else if (sort === '3') items.sort(compareCreatedAsc)
   }
 
-  export default createStore({
+  /**
+ * 処理名: ノートメタデータ永続化
+ * 処理概要: ペイロードで指定されたノートまたは現在開いているノートをストレージへ保存する
+ * 実装理由: updateTags と updateSummary アクション間のノート指定保存ロジックを共通化するため
+ * @param {object} context - Vuex アクションコンテキスト
+ * @param {object} context.state - ストア状態
+ * @param {FileContainer} context.state.fileContainer - ファイルコンテナ
+ * @param {Record<string, unknown>} context.state.noteRecords - ノートレコードマップ
+ * @param {Function} context.dispatch - アクションディスパッチ関数
+ * @param {unknown} payload - 更新ペイロード
+ * @returns {Promise<void>} 完了プロミス
+ */
+async function persistTargetNoteOrProject(
+  context: {
+    state: {
+      fileContainer: FileContainer
+      noteRecords: Record<string, unknown>
+    }
+    dispatch: (type: string, payload?: unknown) => Promise<unknown>
+  },
+  payload: unknown
+): Promise<void> {
+  const isObj = payload !== null && !Array.isArray(payload) && typeof payload === 'object'
+  const noteNameProp = isObj ? (payload as { noteName?: unknown }).noteName : undefined
+  const targetNoteName = typeof noteNameProp === 'string' ? noteNameProp.trim() : ''
+  const currentNoteName = context.state.fileContainer.getProjectName()
+  if (targetNoteName && targetNoteName !== currentNoteName) {
+    if (context.state.noteRecords[targetNoteName]) {
+      await createChromeLocalStorage().set({ [targetNoteName]: context.state.noteRecords[targetNoteName] })
+    }
+    return
+  }
+  await context.dispatch('saveProject')
+}
+
+export default createStore({
   devtools: false,
   state: {
     itemList: { filter: '' },
@@ -1498,17 +1533,7 @@ function applySortOrder(items: ListItem[], sort: string): void {
      */
     async updateTags(context, payload) {
       context.commit('updateTags', payload)
-      const targetNoteName = (payload && !Array.isArray(payload) && typeof payload === 'object' && typeof payload.noteName === 'string')
-        ? payload.noteName.trim()
-        : ''
-      const currentNoteName = context.state.fileContainer.getProjectName()
-      if (targetNoteName && targetNoteName !== currentNoteName) {
-        if (context.state.noteRecords[targetNoteName]) {
-          await createChromeLocalStorage().set({ [targetNoteName]: context.state.noteRecords[targetNoteName] })
-        }
-        return
-      }
-      await context.dispatch('saveProject')
+      await persistTargetNoteOrProject(context, payload)
     },
     /**
      * 処理名: 要約更新アクション
@@ -1519,17 +1544,7 @@ function applySortOrder(items: ListItem[], sort: string): void {
      */
     async updateSummary(context, payload) {
       context.commit('updateSummary', payload)
-      const targetNoteName = (payload !== null && typeof payload === 'object' && typeof payload.noteName === 'string')
-        ? payload.noteName.trim()
-        : ''
-      const currentNoteName = context.state.fileContainer.getProjectName()
-      if (targetNoteName && targetNoteName !== currentNoteName) {
-        if (context.state.noteRecords[targetNoteName]) {
-          await createChromeLocalStorage().set({ [targetNoteName]: context.state.noteRecords[targetNoteName] })
-        }
-        return
-      }
-      await context.dispatch('saveProject')
+      await persistTargetNoteOrProject(context, payload)
     },
     /**
      * 処理名: コンテンツ更新アクション
