@@ -65,4 +65,35 @@ describe('store タグ・要約・タグ検索テスト', () => {
 
     expect(storeModule.getters.allNoteTags).toEqual(['alpha', 'beta', 'gamma'])
   })
+
+  test('updateSummary に noteName を指定すると別ノートを開いていても元ノートの要約が更新される', async () => {
+    const firstNoteName = storeModule.getters.currentFile.projectName
+    await storeModule.dispatch('newProject')
+    const secondNoteName = storeModule.getters.currentFile.projectName
+
+    expect(secondNoteName).not.toBe(firstNoteName)
+
+    await storeModule.dispatch('updateSummary', { summary: '元ノートの要約', noteName: firstNoteName })
+
+    expect(storeModule.state.noteRecords[firstNoteName].summary).toBe('元ノートの要約')
+    expect(storeModule.state.noteRecords[secondNoteName].summary).toBeUndefined()
+    expect(storeModule.getters.currentNoteSummary).toBeUndefined()
+
+    const storedFirst = global.mockChromeStorage._store.get(firstNoteName)
+    expect(storedFirst.summary).toBe('元ノートの要約')
+  })
+
+  test('updateTags に noteName を指定すると別ノートを開いていても元ノートのタグが更新される', async () => {
+    const firstNoteName = storeModule.getters.currentFile.projectName
+    await storeModule.dispatch('newProject')
+    const secondNoteName = storeModule.getters.currentFile.projectName
+
+    await storeModule.dispatch('updateTags', { tags: ['pinned-tag'], noteName: firstNoteName })
+
+    expect(storeModule.state.noteRecords[firstNoteName].tags).toEqual(['pinned-tag'])
+    expect(storeModule.state.noteRecords[secondNoteName].tags).toBeUndefined()
+
+    const storedFirst = global.mockChromeStorage._store.get(firstNoteName)
+    expect(storedFirst.tags).toEqual(['pinned-tag'])
+  })
 })
