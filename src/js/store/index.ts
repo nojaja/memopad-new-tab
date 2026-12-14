@@ -59,6 +59,7 @@ const defaultConfig = {
     i18n_locale: 'ja',
     viewMode: 'both',
     privacyBlur: false,
+    showNoteMeta: true,
     lastExportDataAt: ''
   },
   ...getDefaultConfig((jmd as { RegExpList?: unknown[] }).RegExpList || [])
@@ -574,19 +575,25 @@ function syncContainerToNoteRecord(state: {
  * @param {CurrentFileEntry} [state.currentFile] - 現在ファイル情報
  * @param {FileContainer} state.fileContainer - ファイルコンテナ
  * @param {Record<string, unknown>} state.noteRecords - ノートレコードマップ
+ * @param {string} [targetNoteName] - 更新対象のノートキー（省略時は現在ノート）
  * @returns {{ noteName: string, record: Record<string, unknown> }|null} ノートキーとレコードの組
  */
 function getOrCreateNoteRecordForMutation(state: {
   currentFile?: CurrentFileEntry
   fileContainer: FileContainer
   noteRecords: Record<string, unknown>
-}): { noteName: string; record: Record<string, unknown> } | null {
-  const noteName = state.currentFile?.projectName || state.fileContainer.getProjectName()
+}, targetNoteName?: string): { noteName: string; record: Record<string, unknown> } | null {
+  const currentNoteName = state.currentFile?.projectName || state.fileContainer.getProjectName()
+  const noteName = (typeof targetNoteName === 'string' && targetNoteName.trim())
+    ? targetNoteName.trim()
+    : currentNoteName
   if (!noteName) return null
   const currentRecord = state.noteRecords[noteName]
-  const record = (currentRecord && typeof currentRecord === 'object')
-    ? { ...(currentRecord as Record<string, unknown>) }
-    : buildUpdatedNoteRecord(state.fileContainer.getContainerJson(), null)
+  if (currentRecord && typeof currentRecord === 'object') {
+    return { noteName, record: { ...(currentRecord as Record<string, unknown>) } }
+  }
+  if (noteName !== currentNoteName) return null
+  const record = buildUpdatedNoteRecord(state.fileContainer.getContainerJson(), null)
   if (!record) return null
   return { noteName, record }
 }
@@ -1037,13 +1044,16 @@ function applySortOrder(items: ListItem[], sort: string): void {
     },
     /**
      * 処理名: タグ更新ミューテーション
-     * 処理概要: 現在ノートのタグ一覧を更新する
+     * 処理概要: 指定ノート（省略時は現在ノート）のタグ一覧を更新する
      * 実装理由: ユーザーが追加・削除したタグをリアクティブ状態とストレージへ反映するため
      * @param {any} state - Vuex ストア状態
-     * @param {unknown} tags - 新しいタグ配列
+     * @param {unknown} payload - 新しいタグ配列または対象ノート付きペイロード
      */
-    updateTags(state, tags) {
-      const target = getOrCreateNoteRecordForMutation(state)
+    updateTags(state, payload) {
+      const isPayloadObject = payload && !Array.isArray(payload) && typeof payload === 'object'
+      const tags = isPayloadObject ? (payload as { tags?: unknown }).tags : payload
+      const noteName = isPayloadObject ? (payload as { noteName?: string }).noteName : undefined
+      const target = getOrCreateNoteRecordForMutation(state, noteName)
       if (!target) return
       const normalizedTags = normalizeTags(tags)
       if (normalizedTags.length > 0) {
@@ -1056,13 +1066,16 @@ function applySortOrder(items: ListItem[], sort: string): void {
     },
     /**
      * 処理名: 要約更新ミューテーション
-     * 処理概要: 現在ノートの要約文字列を更新する
-     * 実装理由: ユーザーが要約欄に入力した内容のみを永続化データへ保存するため
+     * 処理概要: 指定ノート（省略時は現在ノート）の要約文字列を更新する
+     * 実装理由: 要約欄編集や非同期AI生成の結果を正しいノートへ保存するため
      * @param {any} state - Vuex ストア状態
-     * @param {string} summary - 新しい要約文字列
+     * @param {string|{ summary: string, noteName?: string }} payload - 新しい要約文字列または対象ノート付きペイロード
      */
-    updateSummary(state, summary) {
-      const target = getOrCreateNoteRecordForMutation(state)
+    updateSummary(state, payload) {
+      const isPayloadObject = payload !== null && typeof payload === 'object'
+      const summary = isPayloadObject ? (payload as { summary?: unknown }).summary : payload
+      const noteName = isPayloadObject ? (payload as { noteName?: string }).noteName : undefined
+      const target = getOrCreateNoteRecordForMutation(state, noteName)
       if (!target) return
       target.record.summary = typeof summary === 'string' ? summary : ''
       state.noteRecords[target.noteName] = target.record
@@ -1481,21 +1494,41 @@ function applySortOrder(items: ListItem[], sort: string): void {
      * 処理概要: updateTags ミューテーションをコミットして永続化する
      * 実装理由: タグ変更をアクション経由で保存するため
      * @param {any} context - Vuex アクションコンテキスト
-     * @param {unknown} tags - 新しいタグ配列
+     * @param {unknown} payload - 新しいタグ配列または対象ノート付きペイロード
      */
-    async updateTags(context, tags) {
-      context.commit('updateTags', tags)
+    async updateTags(context, payload) {
+      context.commit('updateTags', payload)
+      const targetNoteName = (payload && !Array.isArray(payload) && typeof payload === 'object' && typeof payload.noteName === 'string')
+        ? payload.noteName.trim()
+        : ''
+      const currentNoteName = context.state.fileContainer.getProjectName()
+      if (targetNoteName && targetNoteName !== currentNoteName) {
+        if (context.state.noteRecords[targetNoteName]) {
+          await createChromeLocalStorage().set({ [targetNoteName]: context.state.noteRecords[targetNoteName] })
+        }
+        return
+      }
       await context.dispatch('saveProject')
     },
     /**
      * 処理名: 要約更新アクション
      * 処理概要: updateSummary ミューテーションをコミットして永続化する
-     * 実装理由: 要約変更をアクション経由で保存するため
+     * 実装理由: 要約変更をアクション経由で対象ノートへ保存するため
      * @param {any} context - Vuex アクションコンテキスト
-     * @param {string} summary - 新しい要約文字列
+     * @param {string|{ summary: string, noteName?: string }} payload - 新しい要約文字列または対象ノート付きペイロード
      */
-    async updateSummary(context, summary) {
-      context.commit('updateSummary', summary)
+    async updateSummary(context, payload) {
+      context.commit('updateSummary', payload)
+      const targetNoteName = (payload !== null && typeof payload === 'object' && typeof payload.noteName === 'string')
+        ? payload.noteName.trim()
+        : ''
+      const currentNoteName = context.state.fileContainer.getProjectName()
+      if (targetNoteName && targetNoteName !== currentNoteName) {
+        if (context.state.noteRecords[targetNoteName]) {
+          await createChromeLocalStorage().set({ [targetNoteName]: context.state.noteRecords[targetNoteName] })
+        }
+        return
+      }
       await context.dispatch('saveProject')
     },
     /**

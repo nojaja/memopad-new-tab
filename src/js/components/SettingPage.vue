@@ -51,6 +51,18 @@
         </div>
 
         <h3 class="h3">
+          {{ settingText.section.showNoteMeta }}
+        </h3>
+        <div>
+          <input
+            v-model="localConfig.general.showNoteMeta"
+            type="checkbox"
+            class="toggle-checkbox"
+          >
+          <label class="label">{{ settingText.label.showNoteMeta }}</label>
+        </div>
+
+        <h3 class="h3">
           {{ settingText.section.importData }}
         </h3>
         <button
@@ -476,6 +488,7 @@ export default {
           sort: '0',
           i18n_locale: 'ja',
           privacyBlur: false,
+          showNoteMeta: true,
           lastExportDataAt: ''
         },
         editor: defaultConfig.editor,
@@ -574,6 +587,7 @@ export default {
           sort: this.translateSettingText('section.sort', 'Sort'),
           language: this.translateSettingText('section.language', 'Language'),
           privacyBlur: this.translateSettingText('section.privacyBlur', 'Privacy Blur'),
+          showNoteMeta: this.translateSettingText('section.showNoteMeta', 'Tags & Summary Section'),
           importData: this.translateSettingText('section.importData', 'Import Data'),
           exportData: this.translateSettingText('section.exportData', 'Export Data'),
           fontSize: this.translateSettingText('section.fontSize', 'FontSize'),
@@ -590,6 +604,7 @@ export default {
         },
         label: {
           privacyBlur: this.translateSettingText('label.privacyBlur', 'Privacy Blur - Set ON to blur the screen when the window is inactive.'),
+          showNoteMeta: this.translateSettingText('label.showNoteMeta', 'Tags & Summary - Set ON to display tags and summary below the title.'),
           importData: this.translateSettingText('label.importData', 'Import Data'),
           exportData: this.translateSettingText('label.exportData', 'Export Data'),
           unicodeAmbiguous: this.translateSettingText('label.unicodeAmbiguous', 'Ambiguous Characters - Set ON to highlight ambiguous Unicode characters.'),

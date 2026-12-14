@@ -511,13 +511,108 @@ export function extractMatchingCandidateTags(responseText: string, candidateTags
 }
 
 /**
- * 処理名: ローカルLLMによるタグ選定
- * 処理概要: 全ドキュメントの既存タグ一覧から本文の内容に一致するタグをローカルLLMで選定する
- * 実装理由: 既存タグ一覧から本文に合うタグを自動で付与するため
+ * 処理名: 新規タグ候補整形抽出
+ * 処理概要: LLM の出力テキストから新規タグ候補を抽出し、既存タグと重複しない最大件数分を返す
+ * 実装理由: 既存タグにない新しいタグ候補を安全に最大3件まで追加するため
+ * @param {string} responseText - LLM の出力テキスト
+ * @param {string[]} existingTags - 除外対象の既存タグ一覧
+ * @param {number} [maxCount=3] - 最大抽出件数
+ * @returns {string[]} 抽出された新規タグ配列
+ */
+export function extractNewGeneratedTags(
+  responseText: string,
+  existingTags: string[] = [],
+  maxCount = 3
+): string[] {
+  if (!responseText || maxCount <= 0) return []
+  const existingLowerSet = new Set(normalizeTags(existingTags).map((tag) => tag.toLowerCase()))
+  const jsonItems = parseJsonTagArray(responseText)
+  const rawTokens = jsonItems !== null
+    ? jsonItems
+    : responseText.split(/[\r\n,、]+/)
+
+  const cleaned: string[] = []
+  for (const token of rawTokens) {
+    const trimmed = token
+      .trim()
+      .replace(/^["'`[\]-]+|["'`[\]]+$/g, '')
+      .replace(/^#+/, '')
+      .trim()
+    if (!trimmed || trimmed.length > 30) continue
+    if (trimmed === '[]' || trimmed === 'なし' || trimmed === '該当なし') continue
+    if (existingLowerSet.has(trimmed.toLowerCase())) continue
+    cleaned.push(trimmed)
+  }
+
+  return normalizeTags(cleaned).slice(0, maxCount)
+}
+
+/**
+ * 処理名: 新規タグ生成プロンプト実行
+ * 処理概要: 本文から既存タグ以外の新しいタグ候補を最大3つ生成する
+ * 実装理由: 既存タグがない場合や既存タグと別に新規タグを提案するため
+ * @param {LanguageModelApi} lm - LanguageModel API
+ * @param {string} trimmedContent - トリム済み本文
+ * @param {string[]} excludedTags - 重複回避用の既存タグ一覧
+ * @param {AiProgressCallback} [onProgress] - 進捗コールバック
+ * @returns {Promise<string[]>} 生成された新規タグ配列（最大3件）
+ */
+async function generateNewTagsWithLanguageModel(
+  lm: LanguageModelApi,
+  trimmedContent: string,
+  excludedTags: string[],
+  onProgress?: AiProgressCallback
+): Promise<string[]> {
+  const systemPrompt = [
+    'あなたは簡潔なタグ生成アシスタントです。',
+    '本文の主題・キーワード・分野を表す、短くて整理しやすい新しいタグを最大3つ生成してください。',
+    '出力はタグ文字列のみを含む JSON 配列形式（例: ["タグ1", "タグ2", "タグ3"]）だけとし、説明文や記号(#)は出力しないでください。'
+  ].join('\n')
+
+  const result = await runPromptWithQuotaFallback(
+    lm,
+    systemPrompt,
+    trimmedContent,
+    /**
+     * 処理名: 新規タグ生成プロンプト組み立て
+     * 処理概要: 本文と既存タグ一覧から新規タグ生成用プロンプトを作成する
+     * 実装理由: 既存タグと重複しない最大3件の新規タグを生成するため
+     * @param {string} text - 縮小済み本文テキスト
+     * @returns {string} プロンプト文字列
+     */
+    (text: string) => {
+      const lines = [
+        '本文:',
+        text,
+        '',
+        '条件:',
+        '- 本文の内容を端的に表す新しいタグを最大3件まで生成してください。',
+        '- 各タグは短い単語または短いフレーズにしてください。',
+        '- 出力は JSON 配列のみを返してください。'
+      ]
+      if (excludedTags.length > 0) {
+        lines.splice(
+          4,
+          0,
+          `- 次の既存タグとは重複しない新しいタグを生成してください: ${JSON.stringify(excludedTags)}`
+        )
+      }
+      return lines.join('\n')
+    },
+    onProgress
+  )
+
+  return extractNewGeneratedTags(result, excludedTags, 3)
+}
+
+/**
+ * 処理名: ローカルLLMによるタグ選定・新規生成
+ * 処理概要: 既存タグ一覧からの選定に加え、新しい候補タグを最大3つローカルLLMで生成する
+ * 実装理由: 既存タグの再利用と新規タグの提案を同時に行うため
  * @param {string} content - ノート本文
  * @param {string[]} candidateTags - 全ドキュメントのタグ一覧
  * @param {AiProgressCallback} [onProgress] - 準備・生成状況の通知コールバック
- * @returns {Promise<string[]>} 選定されたタグ配列
+ * @returns {Promise<string[]>} 選定・生成されたタグ配列
  */
 export async function suggestTagsWithAi(
   content: string,
@@ -525,8 +620,7 @@ export async function suggestTagsWithAi(
   onProgress?: AiProgressCallback
 ): Promise<string[]> {
   const trimmedContent = typeof content === 'string' ? content.trim() : ''
-  const normalizedCandidates = normalizeTags(candidateTags)
-  if (!trimmedContent || normalizedCandidates.length === 0) return []
+  if (!trimmedContent) return []
 
   const lm = getLanguageModelApi()
   if (!lm) {
@@ -534,36 +628,51 @@ export async function suggestTagsWithAi(
   }
 
   onProgress?.('loading', null)
-  const systemPrompt = [
-    'あなたは厳格なタグ分類アシスタントです。',
-    '候補タグ一覧の中から、本文の主題や内容に直接かつ強く一致するタグだけを厳選してください。',
-    '少しでも関連が薄いものや迷うものは絶対に選ばないでください。該当するタグがない場合は空配列 [] を返してください。',
-    '出力は候補タグのみを含む JSON 配列形式（例: [] または ["該当タグ"]）だけとし、説明文は一切出力しないでください。'
-  ].join('\n')
-  const result = await runPromptWithQuotaFallback(
+  const normalizedCandidates = normalizeTags(candidateTags)
+  let matchedExistingTags: string[] = []
+
+  if (normalizedCandidates.length > 0) {
+    const systemPrompt = [
+      'あなたは厳格なタグ分類アシスタントです。',
+      '候補タグ一覧の中から、本文の主題や内容に直接かつ強く一致するタグだけを厳選してください。',
+      '少しでも関連が薄いものや迷うものは絶対に選ばないでください。該当するタグがない場合は空配列 [] を返してください。',
+      '出力は候補タグのみを含む JSON 配列形式（例: [] または ["該当タグ"]）だけとし、説明文は一切出力しないでください。'
+    ].join('\n')
+    const result = await runPromptWithQuotaFallback(
+      lm,
+      systemPrompt,
+      trimmedContent,
+      /**
+       * 処理名: タグ選定プロンプト組み立て
+       * 処理概要: 候補タグ一覧と本文から厳格なタグ選定プロンプトを生成する
+       * 実装理由: 関連性の低いタグの誤選定を防ぐため厳密な選定基準を指示するため
+       * @param {string} text - 縮小済み本文テキスト
+       * @returns {string} プロンプト文字列
+       */
+      (text: string) => [
+        `候補タグ一覧: ${JSON.stringify(normalizedCandidates)}`,
+        '',
+        '本文:',
+        text,
+        '',
+        '条件:',
+        '- 本文の主題と明確に一致するタグのみ最大3件まで選んでください。',
+        '- 関連が薄いタグ・推測レベルのタグは除外してください。',
+        '- 一致するタグが1つもなければ必ず [] を返してください。',
+        '- 出力は JSON 配列のみを返してください。'
+      ].join('\n'),
+      onProgress
+    )
+    matchedExistingTags = extractMatchingCandidateTags(result, normalizedCandidates)
+  }
+
+  const excludedForNew = normalizeTags([...normalizedCandidates, ...matchedExistingTags])
+  const newTags = await generateNewTagsWithLanguageModel(
     lm,
-    systemPrompt,
     trimmedContent,
-    /**
-     * 処理名: タグ選定プロンプト組み立て
-     * 処理概要: 候補タグ一覧と本文から厳格なタグ選定プロンプトを生成する
-     * 実装理由: 関連性の低いタグの誤選定を防ぐため厳密な選定基準を指示するため
-     * @param {string} text - 縮小済み本文テキスト
-     * @returns {string} プロンプト文字列
-     */
-    (text: string) => [
-      `候補タグ一覧: ${JSON.stringify(normalizedCandidates)}`,
-      '',
-      '本文:',
-      text,
-      '',
-      '条件:',
-      '- 本文の主題と明確に一致するタグのみ最大3件まで選んでください。',
-      '- 関連が薄いタグ・推測レベルのタグは除外してください。',
-      '- 一致するタグが1つもなければ必ず [] を返してください。',
-      '- 出力は JSON 配列のみを返してください。'
-    ].join('\n'),
-    onProgress
+    excludedForNew,
+    normalizedCandidates.length === 0 ? onProgress : undefined
   )
-  return extractMatchingCandidateTags(result, normalizedCandidates)
+
+  return normalizeTags([...matchedExistingTags, ...newTags])
 }
