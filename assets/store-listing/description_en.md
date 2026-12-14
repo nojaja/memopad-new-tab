@@ -11,7 +11,7 @@ Your notes are automatically saved and ready the next time you open a tab.
 Create multiple notes for different purposes and switch between them with ease.
 
 * Organize Notes with Tags and Summaries
-Attach multiple label-style tags and a collapsible summary to each note, and search across both note content and tags from the sidebar. On browsers with Chrome Built-in AI, you can also generate summaries and suggest matching tags locally on your device.
+Attach multiple label-style tags and a collapsible summary to each note, and search across both note content and tags from the sidebar (you can also toggle the visibility of the tag and summary bar in Settings). On browsers with Chrome Built-in AI, you can generate summaries, select matching existing tags, and generate new tag suggestions locally on your device.
 
 * More Expressive with Markdown
 Use Markdown syntax to write with headings, lists, tables, code blocks, and more.
@@ -35,6 +35,16 @@ See the final result right alongside your writing for a seamless note-taking exp
 
 ---------
 [Updates]
+
+v1.3.26 (2026/12/14)
+* Added new tag generation to AI tag suggestion
+In addition to selecting from existing tags across your notes, AI tag suggestion now generates up to 3 new candidate tags from the note content—even when no existing tags are available.
+
+* Improved AI generation overlay and note-switching behavior
+While generating a summary or suggesting tags, a blurred overlay with rotating status messages is displayed over the corresponding section. If you switch notes during generation, the overlay stays scoped to the target note and the generated result is saved to the note where generation was started.
+
+* Added a setting to toggle the tag and summary section
+You can now show or hide the tag and summary bar (`noteMetaSection`) from Settings -> General.
 
 v1.3.24 (2026/12/13)
 * Added note tags, summaries, and improved sidebar search
