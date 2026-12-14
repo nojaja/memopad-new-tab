@@ -7,7 +7,10 @@
         @input="updateTitle"
       >
     </div>
-    <div class="noteMetaSection">
+    <div
+      v-if="showNoteMeta"
+      class="noteMetaSection"
+    >
       <div class="tagSection">
         <span class="meta-label">{{ tagsLabel }}</span>
         <div class="tag-list">
@@ -46,6 +49,20 @@
         >
           {{ generateTagsLabel }}
         </button>
+        <div
+          v-if="isAiBusyForCurrentNote && aiTaskType === 'tags'"
+          class="ai-processing-overlay"
+          role="status"
+          aria-live="polite"
+        >
+          <div class="ai-processing-card">
+            <span
+              class="ai-processing-sparkle"
+              aria-hidden="true"
+            >✦</span>
+            <span class="ai-processing-message">{{ currentAiOverlayMessage }}</span>
+          </div>
+        </div>
       </div>
       <div class="summarySection">
         <div class="summary-header">
@@ -84,6 +101,20 @@
             aria-label="note summary"
             @input="updateSummary"
           />
+        </div>
+        <div
+          v-if="isAiBusyForCurrentNote && aiTaskType === 'summary'"
+          class="ai-processing-overlay"
+          role="status"
+          aria-live="polite"
+        >
+          <div class="ai-processing-card">
+            <span
+              class="ai-processing-sparkle"
+              aria-hidden="true"
+            >✦</span>
+            <span class="ai-processing-message">{{ currentAiOverlayMessage }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -172,7 +203,10 @@ export default {
       aiAvailability: { summary: false, tags: false },
       aiPhase: 'idle',
       aiTaskType: '',
+      aiTargetNoteKey: '',
       aiProgress: null,
+      aiMessageIndex: 0,
+      aiMessageTimer: null,
       isComponentMounted: false
     }
   },
@@ -260,6 +294,15 @@ export default {
         return this.storedSummary
       }
       return extractHeadingsSummary(this.source)
+    },
+    /**
+     * 処理名: noteMetaSection表示可否
+     * 処理概要: 設定の showNoteMeta に応じてタグ・要約欄を表示するか返す
+     * 実装理由: オプション画面から noteMetaSection の表示 ON/OFF を切り替えられるようにするため
+     * @returns {boolean} 表示する場合は true
+     */
+    showNoteMeta() {
+      return this.config?.general?.showNoteMeta !== false
     },
     /**
      * 処理名: タグラベル文字列取得
@@ -352,6 +395,15 @@ export default {
       return this.aiPhase !== 'idle'
     },
     /**
+     * 処理名: 現在ノートAI処理中判定
+     * 処理概要: 現在表示中のノートに対してAI処理が実行中かを返す
+     * 実装理由: 処理中に別ノートへ切り替えた際はオーバーレイを外し、元ノートへ戻した際は再表示するため
+     * @returns {boolean} 現在ノートが実行対象なら true
+     */
+    isAiBusyForCurrentNote() {
+      return this.isAiBusy && this.aiTargetNoteKey === this.currentFileKey
+    },
+    /**
      * 処理名: AIステータス表示文字列
      * 処理概要: フッターに表示するモデル準備中・生成中メッセージを返す
      * 実装理由: ボタン押下時のモデルロード・初期化状態をユーザーに明示するため
@@ -371,6 +423,42 @@ export default {
         }
       }
       return ''
+    },
+    /**
+     * 処理名: AI処理中オーバーレイメッセージ一覧
+     * 処理概要: 実行中のAIタスク種別に応じた順繰り表示メッセージ配列を返す
+     * 実装理由: 処理中であることをユーザーに分かりやすく伝えるため
+     * @returns {string[]} 表示メッセージ配列
+     */
+    aiOverlayMessages() {
+      if (this.aiTaskType === 'tags') {
+        return [
+          this.translateLabel('message.noteMeta.aiOverlayLocal', 'ローカルで生成してます'),
+          this.translateLabel('message.noteMeta.aiOverlaySelectTags', '過去のタグから選定してます'),
+          this.translateLabel('message.noteMeta.aiOverlayNoExternal', '外部にデータは送りません'),
+          this.translateLabel('message.noteMeta.aiOverlayTakesTime', 'この処理は時間が掛かります')
+        ]
+      }
+      if (this.aiTaskType === 'summary') {
+        return [
+          this.translateLabel('message.noteMeta.aiOverlayLocal', 'ローカルで生成してます'),
+          this.translateLabel('message.noteMeta.aiOverlaySummaryLines', '3行に要約します'),
+          this.translateLabel('message.noteMeta.aiOverlayNoExternal', '外部にデータは送りません'),
+          this.translateLabel('message.noteMeta.aiOverlayTakesTime', 'この処理は時間が掛かります')
+        ]
+      }
+      return []
+    },
+    /**
+     * 処理名: 現在AIオーバーレイメッセージ取得
+     * 処理概要: ローテーションインデックスに対応するメッセージ文字列を返す
+     * 実装理由: ブラーカバー上に順繰りでメッセージを表示するため
+     * @returns {string} 現在の表示メッセージ
+     */
+    currentAiOverlayMessage() {
+      const messages = this.aiOverlayMessages
+      if (!messages.length) return ''
+      return messages[this.aiMessageIndex % messages.length]
     }
   },
   watch: {
@@ -406,6 +494,7 @@ export default {
    */
   beforeUnmount: function() {
     this.isComponentMounted = false
+    this.stopAiMessageRotation()
     window.removeEventListener('resize', this.handleResize)
   },
   methods: {
@@ -611,58 +700,126 @@ export default {
       this.aiProgress = progressPercent
     },
     /**
+     * 処理名: AIメッセージローテーション開始
+     * 処理概要: オーバーレイ表示中のメッセージを一定間隔で順繰り切替するタイマーを開始する
+     * 実装理由: 長時間のAI生成中に処理状況と安心感を伝えるため
+     */
+    startAiMessageRotation() {
+      this.stopAiMessageRotation()
+      this.aiMessageIndex = 0
+      this.aiMessageTimer = setInterval(() => {
+        const count = this.aiOverlayMessages.length
+        if (count > 0) {
+          this.aiMessageIndex = (this.aiMessageIndex + 1) % count
+        }
+      }, 2500)
+    },
+    /**
+     * 処理名: AIメッセージローテーション停止
+     * 処理概要: メッセージ切替タイマーを解除しインデックスを初期化する
+     * 実装理由: 処理完了やアンマウント時にタイマーリークを防ぐため
+     */
+    stopAiMessageRotation() {
+      if (this.aiMessageTimer) {
+        clearInterval(this.aiMessageTimer)
+        this.aiMessageTimer = null
+      }
+      this.aiMessageIndex = 0
+    },
+    /**
+     * 処理名: AI処理状態リセット
+     * 処理概要: AI実行状態とメッセージローテーションを待機状態へ戻す
+     * 実装理由: 要約生成とタグ選定の終了時クリーンアップを共通化するため
+     */
+    resetAiTaskState() {
+      this.stopAiMessageRotation()
+      if (this.isComponentMounted) {
+        this.aiPhase = 'idle'
+        this.aiTaskType = ''
+        this.aiTargetNoteKey = ''
+        this.aiProgress = null
+      }
+    },
+    /**
+     * 処理名: 生成要約反映
+     * 処理概要: 生成された要約文字列を実行開始時のノートへ保存する
+     * 実装理由: 処理中に別ノートへ切り替えた場合でも元のノートを更新するため
+     * @param {string} targetNoteKey - 実行開始時のノートキー
+     * @param {string} generated - 生成された要約文字列
+     */
+    applyGeneratedSummary(targetNoteKey, generated) {
+      if (!generated) return
+      if (targetNoteKey && this.currentFileKey !== targetNoteKey) {
+        this.$store.dispatch('updateSummary', { summary: generated, noteName: targetNoteKey })
+        return
+      }
+      this.isSummaryOpen = true
+      this.$store.dispatch('updateSummary', generated)
+    },
+    /**
+     * 処理名: 生成タグ反映
+     * 処理概要: 生成・選定されたタグを実行開始時のノートへ追加保存する
+     * 実装理由: runAiTagSuggestion の認知複雑度を下げ、ノート切替時も元ノートを更新するため
+     * @param {string} targetNoteKey - 実行開始時のノートキー
+     * @param {string[]} targetTags - 実行開始時のノートタグ配列
+     * @param {string[]} suggested - AIが返したタグ候補配列
+     */
+    applySuggestedTags(targetNoteKey, targetTags, suggested) {
+      if (suggested.length === 0) return
+      const nextTags = normalizeTags([...targetTags, ...suggested])
+      if (nextTags.length === targetTags.length) return
+      if (targetNoteKey && this.currentFileKey !== targetNoteKey) {
+        this.$store.dispatch('updateTags', { tags: nextTags, noteName: targetNoteKey })
+        return
+      }
+      this.$store.dispatch('updateTags', nextTags)
+    },
+    /**
      * 処理名: AI要約生成実行
-     * 処理概要: ローカルLLMを初期化して本文から3行程度の要約を生成し要約欄を更新する
-     * 実装理由: ユーザーのボタン押下を起点に要約を自動生成するため
+     * 処理概要: ローカルLLMを初期化して本文から3行程度の要約を生成し、実行開始時のノートの要約欄を更新する
+     * 実装理由: 生成中に別ノートへ切り替えても元のノートの要約データを正しく更新するため
      */
     async runAiSummaryGeneration() {
       if (this.isAiBusy || !this.isAiSummaryAvailable) return
+      const targetNoteKey = this.currentFileKey
+      const targetSource = this.source
       this.aiPhase = 'loading'
       this.aiTaskType = 'summary'
+      this.aiTargetNoteKey = targetNoteKey
       this.aiProgress = null
+      this.startAiMessageRotation()
       try {
-        const generated = await generateSummaryWithAi(this.source, this.handleAiProgress)
-        if (generated) {
-          this.isSummaryOpen = true
-          this.$store.dispatch('updateSummary', generated)
-        }
+        const generated = await generateSummaryWithAi(targetSource, this.handleAiProgress)
+        this.applyGeneratedSummary(targetNoteKey, generated)
       } catch (error) {
         console.error('AI summary generation failed:', error)
       } finally {
-        if (this.isComponentMounted) {
-          this.aiPhase = 'idle'
-          this.aiTaskType = ''
-          this.aiProgress = null
-        }
+        this.resetAiTaskState()
       }
     },
     /**
      * 処理名: AIタグ選定実行
-     * 処理概要: ローカルLLMを初期化して全ドキュメントのタグ一覧から一致するタグを選定・追加する
-     * 実装理由: 既存タグ一覧から本文に合うタグを自動で付与するため
+     * 処理概要: ローカルLLMを初期化して既存タグからの選定と新規タグ候補の生成を行い対象ノートへ追加する
+     * 実装理由: 既存タグがない場合や追加候補が必要な場合でも本文に合うタグを付与するため
      */
     async runAiTagSuggestion() {
       if (this.isAiBusy || !this.isAiTagAvailable) return
-      if (this.allTags.length === 0) return
+      const targetNoteKey = this.currentFileKey
+      const targetSource = this.source
+      const targetTags = [...this.tags]
+      const candidateTags = [...this.allTags]
       this.aiPhase = 'loading'
       this.aiTaskType = 'tags'
+      this.aiTargetNoteKey = targetNoteKey
       this.aiProgress = null
+      this.startAiMessageRotation()
       try {
-        const suggested = await suggestTagsWithAi(this.source, this.allTags, this.handleAiProgress)
-        if (suggested.length > 0) {
-          const nextTags = normalizeTags([...this.tags, ...suggested])
-          if (nextTags.length !== this.tags.length) {
-            this.$store.dispatch('updateTags', nextTags)
-          }
-        }
+        const suggested = await suggestTagsWithAi(targetSource, candidateTags, this.handleAiProgress)
+        this.applySuggestedTags(targetNoteKey, targetTags, suggested)
       } catch (error) {
         console.error('AI tag suggestion failed:', error)
       } finally {
-        if (this.isComponentMounted) {
-          this.aiPhase = 'idle'
-          this.aiTaskType = ''
-          this.aiProgress = null
-        }
+        this.resetAiTaskState()
       }
     }
   }
@@ -681,6 +838,90 @@ export default {
 .contents-main {
   flex: 1 1 auto;
   min-height: 0;
+}
+
+.ai-processing-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  background-color: rgba(255, 255, 255, 0.58);
+  padding: 2px 8px;
+  box-shadow:
+    0 0 10px rgba(66, 133, 244, 0.24),
+    0 0 18px rgba(155, 114, 203, 0.18);
+}
+
+.ai-processing-overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  padding: 2px;
+  background: linear-gradient(
+    90deg,
+    #4285f4,
+    #9b72cb,
+    #d96570,
+    #fbbc04,
+    #34a853,
+    #4285f4
+  );
+  background-size: 300% 100%;
+  animation: ai-border-shimmer 2.2s linear infinite;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.ai-processing-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 14px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(66, 133, 244, 0.32);
+  box-shadow:
+    0 2px 10px rgba(66, 133, 244, 0.14),
+    0 0 12px rgba(161, 66, 244, 0.12);
+  color: #1f2937;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+}
+
+.ai-processing-sparkle {
+  display: inline-block;
+  font-size: 13px;
+  background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570, #34a853);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ai-sparkle-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ai-sparkle-pulse {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.22) rotate(12deg);
+    opacity: 1;
+  }
 }
 
 .titleSection {
@@ -723,10 +964,12 @@ export default {
 }
 
 .tagSection {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 28px;
+  border-radius: 6px;
 }
 
 .meta-label {
@@ -794,15 +1037,29 @@ export default {
 }
 
 .summarySection {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  border-radius: 6px;
 }
 
 .summary-header {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+
+@keyframes ai-border-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 300% 50%;
+  }
 }
 
 .summary-toggle {

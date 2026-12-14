@@ -13,7 +13,12 @@
         "generateTags" : "Suggest tags",
         "aiPreparing" : "Preparing AI model...",
         "aiGeneratingSummary" : "Generating summary...",
-        "aiGeneratingTags" : "Selecting tags..."
+        "aiGeneratingTags" : "Selecting tags...",
+        "aiOverlayLocal" : "Generating locally",
+        "aiOverlaySelectTags" : "Selecting from existing tags",
+        "aiOverlaySummaryLines" : "Summarizing into 3 lines",
+        "aiOverlayNoExternal" : "No data is sent externally",
+        "aiOverlayTakesTime" : "This process may take a while"
       },
       "SettingPage" : {
         "title" : {
@@ -31,6 +36,7 @@
           "sort" : "Sort",
           "language" : "Language",
           "privacyBlur" : "Privacy Blur",
+          "showNoteMeta" : "Tags & Summary Section",
           "importData" : "Import Data",
           "exportData" : "Export Data",
           "fontSize" : "Font Size",
@@ -53,6 +59,7 @@
         },
         "label" : {
           "privacyBlur" : "Privacy Blur - Blurs the screen when the window is inactive.",
+          "showNoteMeta" : "Tags & Summary - Set ON to display tags and summary below the title.",
           "importData" : "Import data from CSV",
           "exportData" : "Export data to CSV",
           "unicodeAmbiguous" : "Ambiguous Characters - Highlights ambiguous Unicode characters when enabled. This helps distinguish full-width and half-width spaces.",
@@ -104,7 +111,12 @@
         "generateTags" : "タグ選定",
         "aiPreparing" : "AIモデルを準備中...",
         "aiGeneratingSummary" : "要約を生成中...",
-        "aiGeneratingTags" : "タグを選定中..."
+        "aiGeneratingTags" : "タグを選定中...",
+        "aiOverlayLocal" : "ローカルで生成してます",
+        "aiOverlaySelectTags" : "過去のタグから選定してます",
+        "aiOverlaySummaryLines" : "3行に要約します",
+        "aiOverlayNoExternal" : "外部にデータは送りません",
+        "aiOverlayTakesTime" : "この処理は時間が掛かります"
       },
       "SettingPage" : {
         "title" : {
@@ -122,6 +134,7 @@
           "sort" : "並び順",
           "language" : "言語",
           "privacyBlur" : "Privacy Blur",
+          "showNoteMeta" : "タグ・要約欄 (noteMetaSection)",
           "importData" : "データのインポート",
           "exportData" : "データのエクスポート",
           "fontSize" : "フォントサイズ",
@@ -144,6 +157,7 @@
         },
         "label" : {
           "privacyBlur" : "Privacy Blur - ウィンドウが非アクティブ時に画面をぼかします。",
+          "showNoteMeta" : "タグ・要約欄 - 有効にするとタイトルの下にタグと要約の入力欄を表示します。",
           "importData" : "CSVでデータをインポート",
           "exportData" : "CSVでデータをエクスポート",
           "unicodeAmbiguous" : "Ambiguous Characters - 有効にすると紛らわしい Unicode 文字をハイライトします。全角スペースと半角スペースなどが区別可能になります。",

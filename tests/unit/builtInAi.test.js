@@ -1,6 +1,7 @@
 import {
   checkBuiltInAiAvailability,
   extractMatchingCandidateTags,
+  extractNewGeneratedTags,
   generateSummaryWithAi,
   suggestTagsWithAi
 } from '@/utils/builtInAi'
@@ -107,31 +108,49 @@ describe('builtInAi utils', () => {
     expect(extractMatchingCandidateTags('Workには該当しません。', candidates)).toEqual([])
   })
 
-  test('suggestTagsWithAi は候補タグが空なら AI を呼ばず空配列を返す', async () => {
-    const createMock = jest.fn()
-    globalThis.LanguageModel = {
-      availability: jest.fn().mockResolvedValue('available'),
-      create: createMock
-    }
-
-    const tags = await suggestTagsWithAi('本文', [])
-    expect(tags).toEqual([])
-    expect(createMock).not.toHaveBeenCalled()
+  test('extractNewGeneratedTags は既存タグとの重複を除いて最大3件の新規タグを抽出する', () => {
+    const existing = ['Work', 'Design']
+    expect(extractNewGeneratedTags('["#work", "AI", "Vue", "Chrome", "Extra"]', existing)).toEqual([
+      'AI',
+      'Vue',
+      'Chrome'
+    ])
   })
 
-  test('suggestTagsWithAi は全ドキュメントのタグ一覧から一致タグを選定する', async () => {
+  test('suggestTagsWithAi は候補タグが空でも新しく候補になりそうなタグを最大3つ生成する', async () => {
     const destroyMock = jest.fn()
+    const promptMock = jest.fn().mockResolvedValue('["Vue", "TypeScript", "Testing", "Ignored4th"]')
     globalThis.LanguageModel = {
       availability: jest.fn().mockResolvedValue('available'),
       create: jest.fn().mockResolvedValue({
-        prompt: jest.fn().mockResolvedValue('["Design", "NonExistent"]'),
+        prompt: promptMock,
+        destroy: destroyMock
+      })
+    }
+
+    const tags = await suggestTagsWithAi('VueとTypeScriptのテストメモ', [])
+    expect(tags).toEqual(['Vue', 'TypeScript', 'Testing'])
+    expect(promptMock).toHaveBeenCalledTimes(1)
+    expect(destroyMock).toHaveBeenCalled()
+  })
+
+  test('suggestTagsWithAi は全ドキュメントのタグ一覧から一致タグを選定し、別に新規タグを最大3つ生成する', async () => {
+    const destroyMock = jest.fn()
+    const promptMock = jest.fn()
+      .mockResolvedValueOnce('["Design", "NonExistent"]')
+      .mockResolvedValueOnce('["UI", "Figma", "Design", "Prototype"]')
+    globalThis.LanguageModel = {
+      availability: jest.fn().mockResolvedValue('available'),
+      create: jest.fn().mockResolvedValue({
+        prompt: promptMock,
         destroy: destroyMock
       })
     }
 
     const tags = await suggestTagsWithAi('UI設計のメモ', ['Design', 'Backend', 'Todo'])
-    expect(tags).toEqual(['Design'])
-    expect(destroyMock).toHaveBeenCalled()
+    expect(tags).toEqual(['Design', 'UI', 'Figma', 'Prototype'])
+    expect(promptMock).toHaveBeenCalledTimes(2)
+    expect(destroyMock).toHaveBeenCalledTimes(2)
   })
 
   test('QuotaExceededError 発生時は入力を縮小してリトライし成功する', async () => {

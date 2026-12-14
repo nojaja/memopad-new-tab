@@ -1,6 +1,7 @@
 import { shallowMount } from '@vue/test-utils'
 import { createStore } from 'vuex'
 import Contents from '@/components/Contents.vue'
+import i18n from '@/lang'
 import { nextTick } from 'vue'
 
 describe('Contents.vue', () => {
@@ -58,6 +59,7 @@ describe('Contents.vue', () => {
   })
 
   afterEach(() => {
+    jest.useRealTimers()
     globalThis.LanguageModel = originalLanguageModel
     globalThis.Summarizer = originalSummarizer
     globalThis.ai = originalAi
@@ -251,12 +253,15 @@ describe('Contents.vue', () => {
   test('ローカルLLM利用可能時はボタンが表示され、押下時にフッターへ準備表示を出しつつ要約とタグを更新する', async () => {
     tagsState = ['work']
     let resolvePrompt
+    const promptMock = jest.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolvePrompt = resolve
+      }))
+      .mockResolvedValueOnce('[]')
     globalThis.LanguageModel = {
       availability: jest.fn().mockResolvedValue('available'),
       create: jest.fn().mockResolvedValue({
-        prompt: jest.fn().mockImplementation(() => new Promise((resolve) => {
-          resolvePrompt = resolve
-        })),
+        prompt: promptMock,
         destroy: jest.fn()
       })
     }
@@ -291,5 +296,234 @@ describe('Contents.vue', () => {
     await nextTick()
 
     expect(dispatchMock).toHaveBeenCalledWith('updateTags', ['work', 'design'])
+  })
+
+  test('要約生成押下時は summarySection にブラーカバーが付き、メッセージが順繰り表示される', async () => {
+    const prevLocale = i18n.global.locale.value !== undefined ? i18n.global.locale.value : i18n.global.locale
+    if (typeof i18n.global.locale === 'string') {
+      i18n.global.locale = 'ja'
+    } else {
+      i18n.global.locale.value = 'ja'
+    }
+    jest.useFakeTimers()
+    let resolvePrompt
+    const promptMock = jest.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolvePrompt = resolve
+      }))
+      .mockResolvedValueOnce('[]')
+    globalThis.LanguageModel = {
+      availability: jest.fn().mockResolvedValue('available'),
+      create: jest.fn().mockResolvedValue({
+        prompt: promptMock,
+        destroy: jest.fn()
+      })
+    }
+
+    const wrapper = mountContents()
+    await Promise.resolve()
+    await Promise.resolve()
+    await nextTick()
+
+    await wrapper.find('.meta-ai-button--summary').trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('.summary-header').classes()).not.toContain('summary-header--ai-active')
+    expect(wrapper.find('.summarySection .ai-processing-overlay').exists()).toBe(true)
+    expect(wrapper.find('.tagSection .ai-processing-overlay').exists()).toBe(false)
+    expect(wrapper.find('.contents-main .ai-processing-overlay').exists()).toBe(false)
+    expect(wrapper.find('.ai-processing-message').text()).toBe('ローカルで生成してます')
+
+    jest.advanceTimersByTime(2500)
+    await nextTick()
+    expect(wrapper.find('.ai-processing-message').text()).toBe('3行に要約します')
+
+    jest.advanceTimersByTime(2500)
+    await nextTick()
+    expect(wrapper.find('.ai-processing-message').text()).toBe('外部にデータは送りません')
+
+    jest.advanceTimersByTime(2500)
+    await nextTick()
+    expect(wrapper.find('.ai-processing-message').text()).toBe('この処理は時間が掛かります')
+
+    jest.advanceTimersByTime(2500)
+    await nextTick()
+    expect(wrapper.find('.ai-processing-message').text()).toBe('ローカルで生成してます')
+
+    jest.useRealTimers()
+    resolvePrompt('要約完了')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(wrapper.find('.summary-header').classes()).not.toContain('summary-header--ai-active')
+    expect(wrapper.find('.ai-processing-overlay').exists()).toBe(false)
+    if (typeof i18n.global.locale === 'string') {
+      i18n.global.locale = prevLocale
+    } else {
+      i18n.global.locale.value = prevLocale
+    }
+    jest.useRealTimers()
+  })
+
+  test('タグ選定押下時は候補タグが空でも実行され、ブラーカバーにタグ選定メッセージが順繰り表示される', async () => {
+    const prevLocale = i18n.global.locale.value !== undefined ? i18n.global.locale.value : i18n.global.locale
+    if (typeof i18n.global.locale === 'string') {
+      i18n.global.locale = 'ja'
+    } else {
+      i18n.global.locale.value = 'ja'
+    }
+    jest.useFakeTimers()
+    allTagsState = []
+    let resolvePrompt
+    const promptMock = jest.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolvePrompt = resolve
+      }))
+      .mockResolvedValueOnce('[]')
+    globalThis.LanguageModel = {
+      availability: jest.fn().mockResolvedValue('available'),
+      create: jest.fn().mockResolvedValue({
+        prompt: promptMock,
+        destroy: jest.fn()
+      })
+    }
+
+    const wrapper = mountContents()
+    await Promise.resolve()
+    await Promise.resolve()
+    await nextTick()
+
+    await wrapper.find('.meta-ai-button--tags').trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('.summary-header').classes()).not.toContain('summary-header--ai-active')
+    expect(wrapper.find('.tagSection .ai-processing-overlay').exists()).toBe(true)
+    expect(wrapper.find('.summarySection .ai-processing-overlay').exists()).toBe(false)
+    expect(wrapper.find('.contents-main .ai-processing-overlay').exists()).toBe(false)
+    expect(wrapper.find('.ai-processing-message').text()).toBe('ローカルで生成してます')
+
+    jest.advanceTimersByTime(2500)
+    await nextTick()
+    expect(wrapper.find('.ai-processing-message').text()).toBe('過去のタグから選定してます')
+
+    jest.advanceTimersByTime(2500)
+    await nextTick()
+    expect(wrapper.find('.ai-processing-message').text()).toBe('外部にデータは送りません')
+
+    jest.advanceTimersByTime(2500)
+    await nextTick()
+    expect(wrapper.find('.ai-processing-message').text()).toBe('この処理は時間が掛かります')
+
+    jest.useRealTimers()
+    resolvePrompt('["新規タグ1", "新規タグ2"]')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(dispatchMock).toHaveBeenCalledWith('updateTags', ['新規タグ1', '新規タグ2'])
+    expect(wrapper.find('.ai-processing-overlay').exists()).toBe(false)
+    if (typeof i18n.global.locale === 'string') {
+      i18n.global.locale = prevLocale
+    } else {
+      i18n.global.locale.value = prevLocale
+    }
+    jest.useRealTimers()
+  })
+
+  test('要約生成中に別ノートへ切り替えても生成開始時のノートに対して updateSummary が呼ばれる', async () => {
+    let resolvePrompt
+    const promptMock = jest.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolvePrompt = resolve
+      }))
+      .mockResolvedValueOnce('[]')
+    globalThis.LanguageModel = {
+      availability: jest.fn().mockResolvedValue('available'),
+      create: jest.fn().mockResolvedValue({
+        prompt: promptMock,
+        destroy: jest.fn()
+      })
+    }
+
+    const wrapper = mountContents()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    await wrapper.find('.meta-ai-button--summary').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.summarySection .ai-processing-overlay').exists()).toBe(true)
+
+    store.state.currentFile = { filename: 'index.md', projectName: 'note-b' }
+    await nextTick()
+    expect(wrapper.find('.summarySection .ai-processing-overlay').exists()).toBe(false)
+
+    store.state.currentFile = { filename: 'index.md', projectName: 'note-a' }
+    await nextTick()
+    expect(wrapper.find('.summarySection .ai-processing-overlay').exists()).toBe(true)
+
+    store.state.currentFile = { filename: 'index.md', projectName: 'note-b' }
+    await nextTick()
+    expect(wrapper.find('.summarySection .ai-processing-overlay').exists()).toBe(false)
+
+    resolvePrompt('note-a の要約')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(dispatchMock).toHaveBeenCalledWith('updateSummary', {
+      summary: 'note-a の要約',
+      noteName: 'note-a'
+    })
+    expect(wrapper.find('.summary-textarea').exists()).toBe(false)
+    expect(wrapper.find('.summarySection .ai-processing-overlay').exists()).toBe(false)
+  })
+
+  test('タグ選定中に別ノートへ切り替えるとオーバーレイが外れ、実行中ノートへ戻すと再表示される', async () => {
+    let resolvePrompt
+    const promptMock = jest.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolvePrompt = resolve
+      }))
+      .mockResolvedValueOnce('[]')
+    globalThis.LanguageModel = {
+      availability: jest.fn().mockResolvedValue('available'),
+      create: jest.fn().mockResolvedValue({
+        prompt: promptMock,
+        destroy: jest.fn()
+      })
+    }
+
+    const wrapper = mountContents()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    await wrapper.find('.meta-ai-button--tags').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.tagSection .ai-processing-overlay').exists()).toBe(true)
+
+    store.state.currentFile = { filename: 'index.md', projectName: 'note-b' }
+    await nextTick()
+    expect(wrapper.find('.tagSection .ai-processing-overlay').exists()).toBe(false)
+
+    store.state.currentFile = { filename: 'index.md', projectName: 'note-a' }
+    await nextTick()
+    expect(wrapper.find('.tagSection .ai-processing-overlay').exists()).toBe(true)
+
+    resolvePrompt('["design"]')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(wrapper.find('.tagSection .ai-processing-overlay').exists()).toBe(false)
+  })
+
+  test('config.general.showNoteMeta が false のときは noteMetaSection が非表示になる', async () => {
+    configState.general.showNoteMeta = false
+    const wrapper = mountContents()
+    await nextTick()
+
+    expect(wrapper.find('.noteMetaSection').exists()).toBe(false)
+
+    configState.general.showNoteMeta = true
+    const wrapperVisible = mountContents()
+    await nextTick()
+    expect(wrapperVisible.find('.noteMetaSection').exists()).toBe(true)
   })
 })
