@@ -82,7 +82,7 @@
         "jest": "^30.5.2",
         "jest-environment-jsdom": "^30.5.2",
         "jest-util": "^30.5.0",
-        "jscpd": "^5.4.2",
+        "jscpd": "^5.4.3",
         "playwright": "^1.59.1",
         "sass": "^1.99.0",
         "ts-jest": "^29.4.15",
