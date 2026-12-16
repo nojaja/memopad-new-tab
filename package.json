@@ -57,7 +57,7 @@
         "@intlify/unplugin-vue-i18n": "^11.2.8",
         "@playwright/test": "1.61.1",
         "@types/jest": "^30.0.0",
-        "@types/node": "^25.7.0",
+        "@types/node": "^26.6.12",
         "@typescript-eslint/eslint-plugin": "^8.59.4",
         "@typescript-eslint/parser": "^8.59.2",
         "@vitejs/plugin-vue": "^6.0.1",
