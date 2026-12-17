@@ -231,7 +231,7 @@ async function tryPromptOnce(
 ): Promise<{ ok: boolean; text: string; error?: unknown }> {
   const session = await lm.create({
     ...SUMMARY_LANGUAGE_MODEL_OPTIONS,
-    systemPrompt,
+    ...(systemPrompt ? { initialPrompts: [{ role: 'system', content: systemPrompt }] } : {}),
     monitor: onProgress ? createDownloadMonitor(onProgress) : undefined
   })
   try {
@@ -423,15 +423,21 @@ export async function generateSummaryWithAi(content: string, onProgress?: AiProg
   const trimmedContent = typeof content === 'string' ? content.trim() : ''
   if (!trimmedContent) return ''
 
-  const lm = getLanguageModelApi()
-  if (lm) {
-    return summarizeWithLanguageModel(lm, trimmedContent, onProgress)
-  }
-
   const summarizer = getSummarizerApi()
   if (summarizer) {
-    onProgress?.('loading', null)
-    return runSummarizerWithQuotaFallback(summarizer, trimmedContent, onProgress)
+    const status = await summarizer.availability(SUMMARIZER_OPTIONS).catch(() => 'unavailable')
+    if (isAvailableStatus(status)) {
+      onProgress?.('loading', null)
+      return runSummarizerWithQuotaFallback(summarizer, trimmedContent, onProgress)
+    }
+  }
+
+  const lm = getLanguageModelApi()
+  if (lm) {
+    const status = await lm.availability(SUMMARY_LANGUAGE_MODEL_OPTIONS).catch(() => 'unavailable')
+    if (isAvailableStatus(status)) {
+      return summarizeWithLanguageModel(lm, trimmedContent, onProgress)
+    }
   }
 
   throw new Error('Built-in AI is unavailable')
