@@ -98,6 +98,59 @@ describe('builtInAi utils', () => {
     expect(destroyMock).toHaveBeenCalled()
   })
 
+  test('Summarizer と LanguageModel の両方が利用可能な場合は Summarizer を優先して使用する', async () => {
+    const lmCreateMock = jest.fn()
+    globalThis.LanguageModel = {
+      availability: jest.fn().mockResolvedValue('available'),
+      create: lmCreateMock
+    }
+    const summarizeMock = jest.fn().mockResolvedValue('Summarizer優先の要約')
+    const destroyMock = jest.fn()
+    globalThis.Summarizer = {
+      availability: jest.fn().mockResolvedValue('available'),
+      create: jest.fn().mockResolvedValue({
+        summarize: summarizeMock,
+        destroy: destroyMock
+      })
+    }
+
+    const summary = await generateSummaryWithAi('要約対象の本文')
+    expect(summary).toBe('Summarizer優先の要約')
+    expect(summarizeMock).toHaveBeenCalled()
+    expect(lmCreateMock).not.toHaveBeenCalled()
+    expect(destroyMock).toHaveBeenCalled()
+  })
+
+  test('Summarizer が unavailable の場合は LanguageModel にフォールバックし initialPrompts でシステム指示を渡す', async () => {
+    globalThis.Summarizer = {
+      availability: jest.fn().mockResolvedValue('unavailable'),
+      create: jest.fn()
+    }
+    const promptMock = jest.fn().mockResolvedValue('LanguageModelの要約')
+    const lmCreateMock = jest.fn().mockResolvedValue({
+      prompt: promptMock,
+      destroy: jest.fn()
+    })
+    globalThis.LanguageModel = {
+      availability: jest.fn().mockResolvedValue('available'),
+      create: lmCreateMock
+    }
+
+    const summary = await generateSummaryWithAi('要約対象の本文')
+    expect(summary).toBe('LanguageModelの要約')
+    expect(lmCreateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialPrompts: [
+          expect.objectContaining({
+            role: 'system',
+            content: expect.any(String)
+          })
+        ]
+      })
+    )
+    expect(lmCreateMock.mock.calls[0][0]).not.toHaveProperty('systemPrompt')
+  })
+
   test('extractMatchingCandidateTags は候補タグ一覧に一致するタグのみを抽出する', () => {
     const candidates = ['Work', 'Meeting', 'Todo']
     expect(extractMatchingCandidateTags('["work", "Unknown", "Todo"]', candidates)).toEqual(['Work', 'Todo'])

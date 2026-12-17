@@ -36,6 +36,10 @@ See the final result right alongside your writing for a seamless note-taking exp
 ---------
 [Updates]
 
+v1.3.27 (2026/12/17)
+* Improved Chrome Built-in AI summary generation and prompt handling
+Summary generation now prioritizes the Summarizer API when available, and `LanguageModel.create()` has been updated to use the standard `initialPrompts` specification instead of `systemPrompt`.
+
 v1.3.26 (2026/12/14)
 * Added new tag generation to AI tag suggestion
 In addition to selecting from existing tags across your notes, AI tag suggestion now generates up to 3 new candidate tags from the note content—even when no existing tags are available.
