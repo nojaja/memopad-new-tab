@@ -69,7 +69,7 @@
         "chrome-webstore-upload": "^6.0.0",
         "cross-env": "^10.1.0",
         "dependency-cruiser": "^17.4.2",
-        "esbuild": "^0.28.1",
+        "esbuild": "^0.28.2",
         "eslint": "^8.57.1",
         "eslint-plugin-import": "^2.20.2",
         "eslint-plugin-jsdoc": "^62.9.0",
