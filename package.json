@@ -122,7 +122,8 @@
         },
         "dependency-cruiser": {
             "semver": "^7.8.6"
-        }
+        },
+        "parse5": "^8.1.1"
     },
     "browserslist": [
         "last 2 Chrome versions"
