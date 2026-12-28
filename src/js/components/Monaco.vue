@@ -21,6 +21,7 @@
 import { CodeEditor } from 'monaco-editor-vue3'
 import { registerCompletions } from '@/editorCompletions'
 import { registerMarkdownFolding } from '@/editorFolding'
+import { csvToMarkdownTable } from '@/utils/csvToMarkdown'
 
 export default {
     name: 'MonacoEditor',
@@ -130,6 +131,9 @@ export default {
     if (this.blurDisposable && typeof this.blurDisposable.dispose === 'function') {
       this.blurDisposable.dispose()
     }
+    if (this.pasteDisposable && typeof this.pasteDisposable.dispose === 'function') {
+      this.pasteDisposable.dispose()
+    }
     this.editor = null
   },
   methods: {
@@ -174,6 +178,39 @@ export default {
           this.$emit('editorBlur')
         })
       }
+
+      if (typeof editor.onDidPaste === 'function') {
+        this.pasteDisposable = editor.onDidPaste((event) => {
+          this.convertPastedCsvToTable(event)
+        })
+      }
+    },
+    /**
+     * 処理名: 貼り付け内容の CSV 変換
+     * 処理概要: 貼り付けられたテキストが CSV/TSV と判断できた場合に Markdown テーブルへ置換する
+     * 実装理由: CSV をエディタへ貼り付けた際に Markdown テーブル記法へ自動変換するため（変換しない場合は何もしない）
+     * @param {object} event - Monaco の onDidPaste イベント（貼り付け範囲を保持）
+     * @returns {boolean} Markdown テーブルへ置換した場合 true
+     */
+    convertPastedCsvToTable(event) {
+      if (!this.editor) return false
+      const range = event && event.range ? event.range : null
+      if (!range) return false
+
+      const model = typeof this.editor.getModel === 'function' ? this.editor.getModel() : null
+      if (!model || typeof model.getValueInRange !== 'function') return false
+
+      const pastedText = model.getValueInRange(range)
+      const table = csvToMarkdownTable(pastedText)
+      if (!table) return false
+
+      if (typeof this.editor.executeEdits !== 'function') return false
+
+      // sourceId を固定して変換を独立した編集として記録し、Ctrl+Z で変換前の CSV へ戻せるようにする
+      this.editor.executeEdits('csv-to-markdown', [
+        { range, text: table, forceMoveMarkers: true }
+      ])
+      return true
     },
     /**
      * 処理名: エディタ変更ハンドラ
