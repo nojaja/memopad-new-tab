@@ -30,6 +30,9 @@ const NON_TABLE_START_PATTERN = /^[{[]/
 /** Markdown テーブルの区切り行に使用するセル値 */
 const TABLE_ALIGNMENT_CELL = '---'
 
+/** 散文判定を行う区切り文字（タブ区切りは表計算ソフトの貼り付けなので対象外） */
+const PROSE_CHECK_DELIMITERS = [',', ';']
+
 /** 解析中の走査状態 */
 interface DelimitedParseState {
   records: string[][]
@@ -219,27 +222,63 @@ export function buildMarkdownTable(records: string[][]): string {
 
 /**
  * 処理名: 末尾空レコード除去
- * 処理概要: 末尾の改行に由来する空レコードを取り除く
- * 実装理由: 末尾改行付きの CSV を貼り付けた際に空行がテーブル化されるのを防ぐため
+ * 処理概要: 末尾の改行や空行に由来する、列構造を持たない空レコードだけを取り除く
+ * 実装理由: 末尾改行付きの CSV を貼り付けた際に空行がテーブル化されるのを防ぎつつ、
+ *           区切り文字だけの行（"a,b" / "1,2" / "," の 3 行目）のような正当な空レコードは保持するため
  * @param {string[][]} records - 解析済みレコード配列
- * @returns {string[][]} 末尾の空レコードを除去したレコード配列
+ * @returns {string[][]} 列構造を持たない末尾レコードを除去したレコード配列
  */
 function trimTrailingEmptyRecords(records: string[][]): string[][] {
   const result = records.slice()
   while (result.length > 0) {
     const last = result[result.length - 1]
-    const isEmpty = last.every(/**
-       * 処理名: 空セル判定
-       * 処理概要: セル値が空白のみかどうかを判定する
-       * 実装理由: 末尾の空レコードだけを除去するため
-       * @param {string} cell - 判定対象のセル値
-       * @returns {boolean} 空白のみの場合 true
-       */
-      (cell) => cell.trim() === '')
-    if (!isEmpty) break
+    // 区切り文字を含むレコード（"," や ",," の行）は空セルでも列構造を持つ正当なデータ行なので残す
+    if (last.length > 1) break
+    if (last[0].trim() !== '') break
     result.pop()
   }
   return result
+}
+
+/**
+ * 処理名: 散文判定
+ * 処理概要: レコード配列が「区切りの直後に空白がある行」と「空白を含むセル」を併せ持つ場合に散文と判定する
+ * 実装理由: 列数だけが揃った散文（"hello, world" / "this is, prose"）をテーブルへ誤変換しないため
+ * @param {string[][]} records - 判定対象のレコード配列
+ * @returns {boolean} 散文と判断できる場合 true
+ */
+function looksLikeProse(records: string[][]): boolean {
+  if (!Array.isArray(records)) return false
+
+  return records.some(/**
+     * 処理名: 行の散文判定
+     * 処理概要: 1 レコードが散文らしい特徴を併せ持つか判定する
+     * 実装理由: 列数の揃った散文だけを狙って除外するため
+     * @param {string[]} record - 判定対象のレコード
+     * @returns {boolean} 散文らしい場合 true
+     */
+    (record) => {
+      if (record.length < MIN_COLUMNS) return false
+      // CSV/TSV を出力するツールは区切り文字の直後に空白を置かないため、これは散文の手掛かりになる
+      const hasSpacedDelimiter = record.slice(1).some(/**
+         * 処理名: 区切り直後空白判定
+         * 処理概要: セルが空白で始まるか（＝直前の区切り文字の直後が空白か）を判定する
+         * 実装理由: 引用符内の空白ではなく区切り直後の空白だけを検出するため
+         * @param {string} cell - 判定対象のセル値
+         * @returns {boolean} 空白で始まる場合 true
+         */
+        (cell) => /^[ \t]/.test(cell))
+      if (!hasSpacedDelimiter) return false
+      // 空白を含むセルは自然文の語句であり、数値や固有名詞だけの CSV には現れない
+      return record.some(/**
+         * 処理名: 複数語セル判定
+         * 処理概要: セル内に空白で区切られた語が複数あるか判定する
+         * 実装理由: 散文らしさを語の並びで判定するため
+         * @param {string} cell - 判定対象のセル値
+         * @returns {boolean} 語が複数ある場合 true
+         */
+        (cell) => /[^ \t][ \t]+[^ \t]/.test(cell.trim()))
+    })
 }
 
 /**
@@ -324,6 +363,8 @@ export function csvToMarkdownTable(input: unknown): string | null {
 
   for (const delimiter of DELIMITER_CANDIDATES) {
     const records = trimTrailingEmptyRecords(parseDelimitedText(text, delimiter))
+    // 列数が揃っていても散文は変換しない（タブ区切りは表計算ソフトの貼り付けなので対象外）
+    if (PROSE_CHECK_DELIMITERS.includes(delimiter) && looksLikeProse(records)) continue
     if (!isUniformTable(records)) continue
     const table = buildMarkdownTable(records)
     if (table.length > 0) return table

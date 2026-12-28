@@ -68,6 +68,18 @@ describe('csvToMarkdownTable', () => {
     expect(output).toBe('| a | b |\n| --- | --- |\n| 1 | 2 |')
   })
 
+  test('末尾の区切り文字だけの行は空のデータ行として保持する', () => {
+    const output = csvToMarkdownTable('a,b\n1,2\n,')
+
+    expect(output).toBe('| a | b |\n| --- | --- |\n| 1 | 2 |\n|  |  |')
+  })
+
+  test('末尾改行付きでも区切り文字だけの行は保持する', () => {
+    const output = csvToMarkdownTable('a,b\n1,2\n,\n')
+
+    expect(output).toBe('| a | b |\n| --- | --- |\n| 1 | 2 |\n|  |  |')
+  })
+
   test('タブ区切り（表計算ソフトの貼り付け）を変換できる', () => {
     const output = csvToMarkdownTable('a\tb\n1\t2')
 
@@ -106,6 +118,28 @@ describe('csvToMarkdownTable', () => {
 
   test('カンマの数を揃えない散文は変換しない', () => {
     expect(csvToMarkdownTable('Hello, world\nthis is a test')).toBeNull()
+  })
+
+  test('列数が揃っていても散文は変換しない', () => {
+    expect(csvToMarkdownTable('hello, world\nthis is, prose')).toBeNull()
+  })
+
+  test('区切りの後に空白がある CSV は変換する', () => {
+    const output = csvToMarkdownTable('name, age\nitem, 30')
+
+    expect(output).toBe('| name | age |\n| --- | --- |\n| item | 30 |')
+  })
+
+  test('セル内に空白を含む CSV は変換する', () => {
+    const output = csvToMarkdownTable('First Name,Last Name\nJohn,Smith')
+
+    expect(output).toBe('| First Name | Last Name |\n| --- | --- |\n| John | Smith |')
+  })
+
+  test('表計算ソフトの貼り付け（タブ区切り）は散文判定の対象外', () => {
+    const output = csvToMarkdownTable('alpha beta\t 30\ngamma delta\t 25')
+
+    expect(output).toBe('| alpha beta | 30 |\n| --- | --- |\n| gamma delta | 25 |')
   })
 
   test('既存の Markdown テーブルは変換しない', () => {
