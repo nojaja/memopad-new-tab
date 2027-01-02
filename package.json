@@ -1,6 +1,6 @@
 {
     "name": "memopad-new-tab",
-    "version": "1.3.27",
+    "version": "1.3.28",
     "type": "commonjs",
     "private": true,
     "description": "Save memo in Markdown directly in the 'New Tab' page",
@@ -103,13 +103,13 @@
         "katex": "^0.19.1",
         "dompurify": "^3.5.1",
         "editorconfig": {
-            "minimatch": "^11.0.13"
+            "minimatch": "^11.0.25"
         },
         "js-beautify": {
-            "minimatch": "^11.0.13",
-            "glob": "^14.0.9"
+            "minimatch": "^11.0.25",
+            "glob": "^15.0.14"
         },
-        "glob": "^14.0.9",
+        "glob": "^15.0.14",
         "flat-cache": {
             "rimraf": "^5.0.10"
         },
@@ -118,7 +118,7 @@
             "babel-jest": "$babel-jest"
         },
         "test-exclude": {
-            "minimatch": "^11.0.13"
+            "minimatch": "^11.0.25"
         },
         "dependency-cruiser": {
             "semver": "^7.8.6"
